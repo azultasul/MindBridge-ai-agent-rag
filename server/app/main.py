@@ -1,7 +1,12 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.sample import router as sample_router
+from app.api.routes.video import router as video_router
+from app.api.routes.chat import router as chat_router
+from app.api.routes.notion import router as notion_router
 from app.api.routes.sample import router as agent_router
+from app.api.routes.dialogue_summary import router as dialogue_summary_router
 from app.core.config import settings
 
 
@@ -27,7 +32,13 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    # 라우터 등록
+    app.include_router(sample_router)
+    app.include_router(video_router)
+    app.include_router(chat_router)
+    app.include_router(notion_router)
     app.include_router(agent_router)
+    app.include_router(dialogue_summary_router)
     return app
 
 
