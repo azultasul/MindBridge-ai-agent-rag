@@ -1,0 +1,175 @@
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+
+/**
+ * Notion OAuth 인증 URL 가져오기
+ */
+export async function getNotionAuthUrl() {
+  const url = new URL("/api/v1/notion/auth", API_BASE);
+
+  const res = await fetch(url.toString(), {
+    method: "GET",
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.detail || "Failed to get auth URL");
+  }
+
+  return data.auth_url;
+}
+
+/**
+ * OAuth authorization code를 access token으로 교환
+ */
+export async function exchangeNotionCode(code) {
+  const url = new URL("/api/v1/notion/callback", API_BASE);
+  url.searchParams.append("code", code);
+
+  const res = await fetch(url.toString(), {
+    method: "GET",
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.detail || "Failed to exchange code");
+  }
+
+  return {
+    accessToken: data.access_token,
+    workspaceInfo: {
+      name: data.workspace_name,
+      id: data.workspace_id,
+      botId: data.bot_id,
+    },
+  };
+}
+
+/**
+ * Notion 페이지 검색 (메타데이터만 - 빠름)
+ */
+export async function searchNotionPagesMetadata(
+  accessToken,
+  query = "",
+  pageSize = 50
+) {
+  const url = new URL("/api/v1/notion/search/metadata", API_BASE);
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      access_token: accessToken,
+      query: query,
+      page_size: pageSize,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.detail || "Failed to search pages");
+  }
+
+  if (!data.success) {
+    throw new Error(data.error || "Search failed");
+  }
+
+  return data;
+}
+
+/**
+ * Notion 페이지 검색 (본문 포함 - 느림)
+ */
+export async function searchNotionPages(
+  accessToken,
+  query = "",
+  pageSize = 50
+) {
+  const url = new URL("/api/v1/notion/search", API_BASE);
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      access_token: accessToken,
+      query: query,
+      page_size: pageSize,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.detail || "Failed to search pages");
+  }
+
+  if (!data.success) {
+    throw new Error(data.error || "Search failed");
+  }
+
+  return data;
+}
+
+/**
+ * Notion 페이지 본문에서 키워드 검색
+ */
+export async function searchNotionContent(
+  accessToken,
+  keyword,
+  pageSize = 100
+) {
+  const url = new URL("/api/v1/notion/search/content", API_BASE);
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      access_token: accessToken,
+      keyword: keyword,
+      page_size: pageSize,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.detail || "Failed to search content");
+  }
+
+  if (!data.success) {
+    throw new Error(data.error || "Content search failed");
+  }
+
+  return data;
+}
+
+/**
+ * 특정 페이지들의 본문 내용 가져오기
+ */
+export async function fetchPagesContent(accessToken, pageIds) {
+  const url = new URL("/api/v1/notion/pages/content", API_BASE);
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      access_token: accessToken,
+      page_ids: pageIds,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.detail || "Failed to fetch pages content");
+  }
+
+  if (!data.success) {
+    throw new Error(data.error || "Failed to fetch content");
+  }
+
+  return data;
+}

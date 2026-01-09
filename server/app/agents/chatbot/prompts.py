@@ -29,6 +29,9 @@ SYSTEM_PROMPT = """당신은 사용자의 Notion 지식과 현재 영상을 연�
 
 RELATED_DOCS_TEMPLATE = """## 관련 Notion 문서
 {docs}
+
+답변 시 Notion 문서의 내용을 참조할 때는 반드시 출처를 명시하세요.
+예시: "React Hooks 문서 > useState 섹션에서..."
 """
 
 NO_CONTEXT_SYSTEM_PROMPT = """당신은 친절한 AI 비서입니다.

@@ -48,11 +48,48 @@ def build_system_message(state: ChatState) -> str:
     # 관련 문서 섹션 생성
     related_docs_section = ""
     if state.get("related_docs"):
-        docs_text = "\n".join([
-            f"- [{doc.get('title', 'Untitled')}]({doc.get('url', '')}): {doc.get('reason', '')}"
-            for doc in state["related_docs"]
-        ])
-        related_docs_section = RELATED_DOCS_TEMPLATE.format(docs=docs_text)
+        docs_parts = []
+        for doc in state["related_docs"]:
+            doc_title = doc.get("title", "Untitled")
+            doc_url = doc.get("url", "")
+
+            # content_blocks가 있으면 구조화된 정보 제공
+            content_blocks = doc.get("content_blocks", [])
+            if content_blocks:
+                # 섹션별로 그룹화
+                sections = {}
+                for block in content_blocks:
+                    section = block.get("section") or "기타"
+                    if section not in sections:
+                        sections[section] = []
+                    # 주요 블록만 포함 (헤딩 제외, 텍스트 길이 제한)
+                    if block.get("type") not in ["heading_1", "heading_2", "heading_3"]:
+                        text = block.get("text", "")[:200]  # 텍스트 길이 제한
+                        if text:
+                            sections[section].append({
+                                "text": text,
+                                "url": block.get("url", "")
+                            })
+
+                # 문서 정보 생성
+                doc_info = f"\n### [{doc_title}]({doc_url})\n"
+                for section_name, blocks in list(sections.items())[:5]:  # 최대 5개 섹션
+                    doc_info += f"\n#### {section_name}\n"
+                    for block in blocks[:3]:  # 섹션당 최대 3개 블록
+                        doc_info += f"- {block['text']}\n"
+                        doc_info += f"  (출처: {block['url']})\n"
+
+                docs_parts.append(doc_info)
+            else:
+                # content_blocks가 없으면 기존 content 사용
+                content = doc.get("content", "")[:1000]  # 전체 텍스트 제한
+                if content:
+                    doc_info = f"\n### [{doc_title}]({doc_url})\n{content}\n"
+                    docs_parts.append(doc_info)
+
+        if docs_parts:
+            docs_text = "\n".join(docs_parts)
+            related_docs_section = RELATED_DOCS_TEMPLATE.format(docs=docs_text)
 
     return SYSTEM_PROMPT.format(
         video_title=state.get("video_title", ""),

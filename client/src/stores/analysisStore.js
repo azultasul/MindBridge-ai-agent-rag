@@ -47,6 +47,10 @@ export const useAnalysisStore = create((set) => ({
     const state = useAnalysisStore.getState();
     if (!state.metadata) return null;
 
+    // Notion store에서 선택된 페이지 가져오기
+    const { useNotionStore } = require("./notionStore");
+    const notionContext = useNotionStore.getState().getNotionContext();
+
     // 자막 텍스트 생성
     const transcript = state.transcriptChunks
       ?.map((chunk) => {
@@ -65,7 +69,7 @@ export const useAnalysisStore = create((set) => ({
       video_channel: state.metadata.channel,
       video_summary: summaryText,
       transcript: transcript,
-      related_docs: [],
+      related_docs: notionContext, // Notion 페이지 추가
     };
   },
 }));

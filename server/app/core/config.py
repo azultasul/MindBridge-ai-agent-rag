@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     # Notion OAuth
     NOTION_CLIENT_ID: str = ""
     NOTION_CLIENT_SECRET: str = ""
-    NOTION_REDIRECT_URI: str = "http://localhost:8000/api/v1/notion/callback"
+    NOTION_REDIRECT_URI: str = "http://localhost:3000/notion-callback"
 
     model_config = SettingsConfigDict(
         env_file=".env",

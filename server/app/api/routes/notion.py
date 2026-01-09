@@ -12,11 +12,14 @@ from app.api.schemas.notion import (
     NotionContentSearchRequest,
     NotionContentSearchResponse,
     NotionContentSearchResult,
+    NotionPageContentRequest,
 )
 from app.services.notion import (
     get_auth_url,
     exchange_code_for_token,
     fetch_pages_with_content,
+    fetch_pages_metadata_only,
+    fetch_page_content_by_id,
     search_content,
 )
 
@@ -84,6 +87,62 @@ async def search_notion_pages(request: NotionSearchRequest) -> NotionSearchRespo
                 url=page.url,
                 content=page.content,
                 content_length=len(page.content),
+                content_blocks=[
+                    {
+                        "block_id": block.block_id,
+                        "section": block.section,
+                        "type": block.type,
+                        "text": block.text,
+                        "depth": block.depth,
+                        "url": block.url,
+                    }
+                    for block in page.content_blocks
+                ],
+            )
+            for page in pages
+        ]
+
+        return NotionSearchResponse(
+            success=True,
+            pages=page_infos,
+            total_count=len(page_infos),
+            error=None,
+        )
+
+    except Exception as e:
+        return NotionSearchResponse(
+            success=False,
+            pages=[],
+            total_count=0,
+            error=str(e),
+        )
+
+
+@router.post("/search/metadata", response_model=NotionSearchResponse)
+async def search_notion_pages_metadata(
+    request: NotionSearchRequest,
+) -> NotionSearchResponse:
+    """Notion 페이지 검색 (메타데이터만, 빠름)
+
+    access_token을 사용하여 사용자의 Notion 페이지를 검색하되,
+    본문 내용은 제외하고 메타데이터(ID, 제목, URL)만 가져옵니다.
+    전체 페이지 목록을 빠르게 불러올 때 사용하세요.
+    """
+    try:
+        pages = await fetch_pages_metadata_only(
+            access_token=request.access_token,
+            query=request.query,
+            page_size=request.page_size,
+        )
+
+        page_infos = [
+            NotionPageInfo(
+                id=page.id,
+                title=page.title,
+                url=page.url,
+                content="",
+                content_length=0,
+                content_blocks=[],
             )
             for page in pages
         ]
@@ -128,6 +187,17 @@ async def search_notion_content(
                 snippet=result.snippet,
                 content=result.page.content,
                 content_length=len(result.page.content),
+                content_blocks=[
+                    {
+                        "block_id": block.block_id,
+                        "section": block.section,
+                        "type": block.type,
+                        "text": block.text,
+                        "depth": block.depth,
+                        "url": block.url,
+                    }
+                    for block in result.page.content_blocks
+                ],
             )
             for result in results
         ]
@@ -143,6 +213,67 @@ async def search_notion_content(
         return NotionContentSearchResponse(
             success=False,
             results=[],
+            total_count=0,
+            error=str(e),
+        )
+
+
+@router.post("/pages/content", response_model=NotionSearchResponse)
+async def fetch_pages_content(
+    request: NotionPageContentRequest,
+) -> NotionSearchResponse:
+    """특정 페이지들의 본문 내용 가져오기
+
+    페이지 ID 목록을 받아 각 페이지의 본문 내용을 가져옵니다.
+    페이지 선택 완료 시 선택된 페이지들의 content를 로드할 때 사용하세요.
+    """
+    try:
+        pages = []
+        for page_id in request.page_ids:
+            try:
+                page = await fetch_page_content_by_id(
+                    access_token=request.access_token,
+                    page_id=page_id,
+                )
+                pages.append(page)
+            except Exception as e:
+                # 개별 페이지 오류는 무시하고 계속 진행
+                print(f"Failed to fetch page {page_id}: {e}")
+                continue
+
+        page_infos = [
+            NotionPageInfo(
+                id=page.id,
+                title=page.title,
+                url=page.url,
+                content=page.content,
+                content_length=len(page.content),
+                content_blocks=[
+                    {
+                        "block_id": block.block_id,
+                        "section": block.section,
+                        "type": block.type,
+                        "text": block.text,
+                        "depth": block.depth,
+                        "url": block.url,
+                    }
+                    for block in page.content_blocks
+                ],
+            )
+            for page in pages
+        ]
+
+        return NotionSearchResponse(
+            success=True,
+            pages=page_infos,
+            total_count=len(page_infos),
+            error=None,
+        )
+
+    except Exception as e:
+        return NotionSearchResponse(
+            success=False,
+            pages=[],
             total_count=0,
             error=str(e),
         )
