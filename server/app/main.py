@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.sample import router as agent_router
+from app.api.routes.dialogue_summary import router as dialogue_summary_router
 from app.core.config import settings
 
 
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(agent_router)
+    app.include_router(dialogue_summary_router)
     return app
 
 
