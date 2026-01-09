@@ -1,7 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes.sample import router as agent_router
+from app.api.routes.sample import router as sample_router
+from app.api.routes.video import router as video_router
 from app.core.config import settings
 
 
@@ -27,7 +28,10 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    app.include_router(agent_router)
+    # 라우터 등록
+    app.include_router(sample_router)
+    app.include_router(video_router)
+
     return app
 
 
