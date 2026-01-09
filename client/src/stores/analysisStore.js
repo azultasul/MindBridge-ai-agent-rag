@@ -1,0 +1,71 @@
+import { create } from "zustand";
+
+export const useAnalysisStore = create((set) => ({
+  // 영상 분석 상태
+  isAnalyzing: false,
+  videoUrl: "",
+
+  // 분석 결과
+  metadata: null,
+  summary: null,
+  keywords: [],
+  transcriptChunks: [],
+
+  // 에러
+  error: null,
+
+  // Actions
+  setVideoUrl: (url) => set({ videoUrl: url }),
+
+  startAnalysis: () => set({ isAnalyzing: true, error: null }),
+
+  setAnalysisResult: (result) =>
+    set({
+      isAnalyzing: false,
+      metadata: result.metadata,
+      summary: result.summary,
+      keywords: result.keywords,
+      transcriptChunks: result.transcript_chunks,
+      error: null,
+    }),
+
+  setError: (error) => set({ isAnalyzing: false, error }),
+
+  reset: () =>
+    set({
+      isAnalyzing: false,
+      videoUrl: "",
+      metadata: null,
+      summary: null,
+      keywords: [],
+      transcriptChunks: [],
+      error: null,
+    }),
+
+  // 컨텍스트 생성 (챗봇용)
+  getVideoContext: () => {
+    const state = useAnalysisStore.getState();
+    if (!state.metadata) return null;
+
+    // 자막 텍스트 생성
+    const transcript = state.transcriptChunks
+      ?.map((chunk) => {
+        const mins = Math.floor(chunk.start / 60);
+        const secs = Math.floor(chunk.start % 60);
+        const timestamp = `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+        return `[${timestamp}] ${chunk.text}`;
+      })
+      .join("\n") || "";
+
+    // 요약 텍스트 생성
+    const summaryText = state.summary?.one_line_summary || "";
+
+    return {
+      video_title: state.metadata.title,
+      video_channel: state.metadata.channel,
+      video_summary: summaryText,
+      transcript: transcript,
+      related_docs: [],
+    };
+  },
+}));

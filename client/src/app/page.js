@@ -1,54 +1,42 @@
 "use client";
 
-import { useState } from "react";
-import useSampleQuery from "../hooks/useSampleQuery";
+import UrlInput from "@/components/video/UrlInput";
+import VideoInfo from "@/components/video/VideoInfo";
+import ChatWindow from "@/components/chat/ChatWindow";
 
 export default function Home() {
-  const [query, setQuery] = useState("");
-  const [submittedQuery, setSubmittedQuery] = useState("");
-  const { data, error, isFetching } = useSampleQuery(submittedQuery);
-
-  function handleSubmit(event) {
-    event.preventDefault();
-    setSubmittedQuery(query.trim());
-  }
-
-  let output = "결과가 여기에 표시됩니다.";
-
-  if (isFetching) {
-    output = "요청 중...";
-  } else if (error) {
-    output = JSON.stringify({ error: error.message }, null, 2);
-  } else if (data) {
-    output = JSON.stringify(data, null, 2);
-  }
-
   return (
-    <main className="mx-auto min-h-screen w-full max-w-3xl px-6 py-10">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <label className="text-sm font-medium text-slate-700">Query</label>
-        <input
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="검색할 쿼리를 입력하세요"
-          className="w-full rounded-md border border-slate-200 px-4 py-2 text-sm outline-none focus:border-slate-400"
-        />
-        <button
-          type="submit"
-          className="inline-flex h-10 items-center justify-center rounded-md bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60"
-          disabled={isFetching}
-        >
-          {isFetching ? "요청 중..." : "검색"}
-        </button>
-      </form>
+    <main className="min-h-screen bg-slate-50">
+      {/* 헤더 */}
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-4">
+          <h1 className="text-xl font-bold text-slate-900">MindBridge</h1>
+          <p className="text-sm text-slate-500">
+            YouTube 영상을 분석하고 AI와 대화하세요
+          </p>
+        </div>
+      </header>
 
-      <section className="mt-8">
-        <div className="mb-2 text-sm font-medium text-slate-700">Response</div>
-        <pre className="min-h-[200px] whitespace-pre-wrap rounded-md bg-slate-50 p-4 text-sm text-slate-800">
-          {output}
-        </pre>
-      </section>
+      {/* 메인 컨텐츠 */}
+      <div className="mx-auto max-w-7xl px-4 py-6">
+        {/* URL 입력 */}
+        <div className="mb-6">
+          <UrlInput />
+        </div>
+
+        {/* Split View */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* 좌측: 영상 정보 */}
+          <div>
+            <VideoInfo />
+          </div>
+
+          {/* 우측: 챗봇 */}
+          <div className="h-[600px]">
+            <ChatWindow />
+          </div>
+        </div>
+      </div>
     </main>
   );
 }
