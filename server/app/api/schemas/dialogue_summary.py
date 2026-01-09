@@ -18,24 +18,6 @@ class DialogueSummaryRequest(BaseModel):
         None, description="대화 텍스트 (messages 대신 사용 가능)"
     )
 
-    class Config:
-        json_schema_extra = {
-            "example": 
-              {
-                "messages": [
-                    { "content": "파이썬에서 리스트와 튜플의 차이점이 뭐야?", "role": "user" },
-                    { "content": "리스트는 변경 가능(mutable)하고, 튜플은 변경 불가능(immutable)합니다.", "role": "assistant" },
-                    { "content": "언제 튜플을 쓰는 게 좋아?", "role": "user" },
-                    { "content": "데이터가 변경되면 안 되는 경우나, 딕셔너리의 키로 사용할 때 튜플이 좋습니다.", "role": "assistant" },
-                    { "content": "오늘 점심 뭐 먹을까?", "role": "user" },
-                    { "content": "어떤 메뉴를 원하시나요? 일식, 중식, 한식 중에 선택해주세요.", "role": "assistant" },
-                    { "content": "오늘은 일식이 좋겠어.", "role": "user" },
-                    { "content": "그럼 근처 라멘집을 추천해 드릴게요.", "role": "assistant" }
-                ]
-              }
-        }
-
-
 
 class DialogueSummaryResponse(BaseModel):
     """대화 요약 응답"""

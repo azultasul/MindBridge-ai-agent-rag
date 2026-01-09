@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
 import { useChatStore } from "@/stores/chatStore";
 import { useAnalysisStore } from "@/stores/analysisStore";
+import { summarizeDialogue } from "@/lib/api";
 import ChatInput from "./ChatInput";
 
 export default function ChatWindow() {
@@ -11,21 +12,55 @@ export default function ChatWindow() {
   const metadata = useAnalysisStore((state) => state.metadata);
   const messagesEndRef = useRef(null);
 
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [summaryResult, setSummaryResult] = useState(null);
+
   // 새 메시지가 추가되면 스크롤
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // 노션에 저장 버튼 클릭 핸들러
+  const handleSaveToNotion = async () => {
+    if (messages.length === 0 || isSummarizing) return;
+
+    setIsSummarizing(true);
+    setSummaryResult(null);
+
+    try {
+      const result = await summarizeDialogue(messages);
+      setSummaryResult(result);
+      console.log("대화 요약 결과:", result);
+      // TODO: 노션 저장 로직 추가
+    } catch (error) {
+      console.error("대화 요약 실패:", error);
+      alert(`대화 요약에 실패했습니다: ${error.message}`);
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
+
   return (
     <div className="flex h-full flex-col rounded-lg border border-slate-200 bg-white">
       {/* 헤더 */}
-      <div className="border-b border-slate-200 px-4 py-3">
-        <h3 className="font-medium text-slate-900">AI 챗봇</h3>
-        <p className="text-xs text-slate-500">
-          {metadata
-            ? `"${metadata.title}" 영상에 대해 질문하세요`
-            : "영상을 분석하면 관련 질문을 할 수 있습니다"}
-        </p>
+      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+        <div>
+          <h3 className="font-medium text-slate-900">AI 챗봇</h3>
+          <p className="text-xs text-slate-500">
+            {metadata
+              ? `"${metadata.title}" 영상에 대해 질문하세요`
+              : "영상을 분석하면 관련 질문을 할 수 있습니다"}
+          </p>
+        </div>
+        {messages.length > 0 && (
+          <button
+            onClick={handleSaveToNotion}
+            disabled={isSummarizing || isStreaming}
+            className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isSummarizing ? "요약 중..." : "노션에 저장"}
+          </button>
+        )}
       </div>
 
       {/* 메시지 영역 */}
