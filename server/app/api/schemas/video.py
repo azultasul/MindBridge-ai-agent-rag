@@ -52,6 +52,27 @@ class TranscriptChunk(BaseModel):
     text: str = Field(..., description="자막 텍스트")
 
 
+class ConceptInfo(BaseModel):
+    """핵심 개념 정보."""
+
+    term: str = Field(..., description="용어명")
+    definition: str = Field(..., description="정의/설명")
+    timestamp: str = Field(..., description="등장 시점 (MM:SS)")
+    context: str = Field(..., description="맥락 문장")
+
+
+class KeyMoment(BaseModel):
+    """핵심 순간 정보."""
+
+    timestamp: str = Field(..., description="타임스탬프 (MM:SS)")
+    type: str = Field(
+        ...,
+        description="순간 유형 (intro, key_point, example, warning, tip, conclusion)",
+    )
+    description: str = Field(..., description="순간 설명")
+    importance: int = Field(..., ge=1, le=5, description="중요도 (1-5)")
+
+
 class VideoAnalysisResponse(BaseModel):
     """영상 분석 응답 스키마."""
 
@@ -62,6 +83,12 @@ class VideoAnalysisResponse(BaseModel):
     keywords: list[str] = Field(default_factory=list, description="핵심 키워드 3개")
     transcript_chunks: list[TranscriptChunk] = Field(
         default_factory=list, description="청킹된 자막"
+    )
+    concepts: list[ConceptInfo] = Field(
+        default_factory=list, description="핵심 개념 리스트"
+    )
+    key_moments: list[KeyMoment] = Field(
+        default_factory=list, description="핵심 순간 리스트"
     )
 
     model_config = {
@@ -90,6 +117,28 @@ class VideoAnalysisResponse(BaseModel):
                     "keywords": ["키워드1", "키워드2", "키워드3"],
                     "transcript_chunks": [
                         {"start": 0.0, "end": 60.0, "text": "자막 내용..."}
+                    ],
+                    "concepts": [
+                        {
+                            "term": "머신러닝",
+                            "definition": "데이터를 기반으로 학습하는 AI 기술",
+                            "timestamp": "02:30",
+                            "context": "머신러닝이란 기계가 스스로 학습하는...",
+                        }
+                    ],
+                    "key_moments": [
+                        {
+                            "timestamp": "00:00",
+                            "type": "intro",
+                            "description": "영상 주제 소개",
+                            "importance": 3,
+                        },
+                        {
+                            "timestamp": "05:30",
+                            "type": "key_point",
+                            "description": "핵심 개념 설명",
+                            "importance": 5,
+                        },
                     ],
                 }
             ]
