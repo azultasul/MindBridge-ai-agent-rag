@@ -8,8 +8,7 @@ from app.api.schemas.dialogue_summary import (
     DialogueSummaryResponse,
 )
 
-router = APIRouter(prefix="/dialogue-summary", tags=["dialogue-summary"])
-
+router = APIRouter(prefix="/api/v1/dialogue-summary", tags=["dialogue-summary"])
 
 @router.post("/summarize", response_model=DialogueSummaryResponse)
 def summarize_dialogue(request: DialogueSummaryRequest):
