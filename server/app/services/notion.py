@@ -7,6 +7,7 @@ Notion API 서비스
 
 import base64
 from dataclasses import dataclass
+from urllib.parse import urlencode
 
 import httpx
 
@@ -28,12 +29,13 @@ class NotionPage:
 
 def get_auth_url() -> str:
     """Notion OAuth 인증 URL 생성"""
-    return (
-        f"{NOTION_API_BASE}/oauth/authorize?"
-        f"client_id={settings.NOTION_CLIENT_ID}&"
-        f"response_type=code&owner=user&"
-        f"redirect_uri={settings.NOTION_REDIRECT_URI}"
-    )
+    params = {
+        "client_id": settings.NOTION_CLIENT_ID,
+        "response_type": "code",
+        "owner": "user",
+        "redirect_uri": settings.NOTION_REDIRECT_URI,
+    }
+    return f"{NOTION_API_BASE}/oauth/authorize?{urlencode(params)}"
 
 
 async def exchange_code_for_token(code: str) -> dict:

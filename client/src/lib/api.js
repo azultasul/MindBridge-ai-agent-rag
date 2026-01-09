@@ -135,3 +135,27 @@ export async function streamChatMessage(message, videoContext, chatHistory, onCh
 
   return fullContent;
 }
+
+/**
+ * 대화 요약 API 호출
+ * @param {Array} messages - 대화 메시지 배열 [{role: "user"|"assistant", content: "..."}]
+ * @returns {Promise<{markdown: string, topics: string[], overall_summary: string}>}
+ */
+export async function summarizeDialogue(messages) {
+  const url = new URL("/api/v1/dialogue-summary/summarize", API_BASE);
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    const errorMessage = data?.detail || data?.error || `Request failed: ${res.status}`;
+    throw new Error(errorMessage);
+  }
+
+  return data;
+}
