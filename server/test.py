@@ -4,6 +4,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import ToolNode
+from langgraph.checkpoint.memory import MemorySaver
 import operator
 from app.core.config import settings
 
@@ -202,3 +203,28 @@ def run_langgraph_agent(user_input: str):
 result = run_langgraph_agent("2024 * 35 를 계산하고, 오늘 날씨를 확인해 줘")
 print(f"\n💬 최종 답변:\n{result}")
 
+############################
+
+# 메모리 저장소 생성
+memory = MemorySaver()
+
+# 메모리를 사용하는 그래프 컴파일
+app_with_memory = workflow.compile(checkpointer=memory)
+
+############################
+
+def run_with_memory(user_input: str, thread_id: str = "1"):
+    """메모리를 사용하는 에이전트 실행"""
+    config = {'configurable' : {'thread_id' : thread_id}}
+    inputs = {'messages' : [HumanMessage(content=user_input)]}
+    result = app_with_memory.invoke(inputs, config)
+    return result["messages"][-1].content
+
+# 연속된 대화 예제
+print("\n📝 대화 1:")
+response1 = run_with_memory("내 이름은 철수야", thread_id="user_123")
+print(f"AI: {response1}")
+
+print("\n📝 대화 2:")
+response2 = run_with_memory("내 이름이 뭐였지?", thread_id="user_123")
+print(f"AI: {response2}")
