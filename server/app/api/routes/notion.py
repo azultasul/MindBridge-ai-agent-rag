@@ -126,6 +126,7 @@ async def search_notion_content(
                 title=result.page.title,
                 url=result.page.url,
                 snippet=result.snippet,
+                content=result.page.content,
                 content_length=len(result.page.content),
             )
             for result in results

@@ -58,6 +58,7 @@ class NotionContentSearchResult(BaseModel):
     title: str = Field(..., description="페이지 제목")
     url: str = Field(..., description="페이지 URL")
     snippet: str = Field(..., description="매칭된 부분 미리보기")
+    content: str = Field(..., description="본문 전체 내용")
     content_length: int = Field(..., description="본문 길이")
 
 
