@@ -71,16 +71,25 @@
 
 유튜브 자막이 없을 경우: whisper api로 오디오 추출 / whisper api에서 타임스탬프 제공
 
+저장 기능 : 노션 api 사용하여 비디오 또는 대화 요약 문서를 저장
+
+노션 검색 : 사용자 노션 데이터 키워드 검색 api 사용
+
 ### 6-1. AI Agent System (핵심 엔진)
 
 | 에이전트 | 역할 및 기능 상세 | 우선순위 |
 | --- | --- | --- |
-| **Summarizing Agent** | 영상 내용 요약, 핵심 인사이트(키워드) 도출 | P0 |
-| **Librarian Agent (RAG)** | 사용자 노션 데이터 키워드 검색 + 키워드 검색(Keyword Search) **하이브리드 검색** 수행.
-검색 결과의 연관성을 검증(Re-ranking)하여 상위 3개 추천. | P0 |
+| **Video Summarizing Agent** | 영상 내용 요약, 핵심 인사이트(키워드) 도출 | P0 |
+| **Librarian Agent (RAG)** | (선택)검색 결과의 연관성을 검증(Re-ranking)하여 상위 3개 추천.
+VectorDB-1. md 파일
+VectorDB-2. txt 파일(타임스탬프있는 자막)
+각 벡터DB를 RAG로 구현, 사용 | P0 |
 | **Chating Agent** | 사용자 질의에 대한 답변 도출 | P0 |
-| **Schema Mapper Agent** | 사용자의 노션 DB 메타데이터(속성명, 옵션 값)를 읽어옴.<br>영상 정보를 해당 스키마에 맞게 JSON 형태로 변환 (예: `Category: IT` → `Select Option: Tech`). | P0 |
+| **Dialogue Summarization Agent** | 사용자와 챗봇이 나눈 대화를 주제별로 문서화하여 요약 | P0 |
 | **Orchestrator Agent** | 전체 workflow를 담당하는 똑똑한 LLM | P0 |
+
+추후 이야기 나누어야 하는 기능: 사용자의 노션 DB 메타데이터(속성명, 옵션 값)를 읽어옴.
+영상 정보를 해당 스키마에 맞게 JSON 형태로 변환 (예: `Category: IT` → `Select Option: Tech`).
 
 ### 6-2. 고도화 기능
 
