@@ -19,6 +19,10 @@ from app.agents.video_analyst.prompts import (
     SUMMARY_USER_PROMPT,
     KEYWORD_SYSTEM_PROMPT,
     KEYWORD_USER_PROMPT,
+    CONCEPT_EXTRACTION_SYSTEM_PROMPT,
+    CONCEPT_EXTRACTION_USER_PROMPT,
+    KEY_MOMENTS_SYSTEM_PROMPT,
+    KEY_MOMENTS_USER_PROMPT,
 )
 
 
@@ -164,6 +168,80 @@ def extract_keywords(
 
     result = extract_json_from_response(response.content)
     return result.get("keywords", [])
+
+
+def extract_concepts(
+    title: str,
+    channel: str,
+    duration: int,
+    transcript: str,
+) -> list[dict]:
+    """영상에서 핵심 개념과 용어를 추출합니다.
+
+    Args:
+        title: 영상 제목
+        channel: 채널명
+        duration: 영상 길이 (초)
+        transcript: 자막 텍스트
+
+    Returns:
+        개념 리스트 (term, definition, timestamp, context)
+    """
+    llm = get_llm()
+
+    duration_str = format_timestamp(duration)
+
+    user_message = CONCEPT_EXTRACTION_USER_PROMPT.format(
+        title=title,
+        channel=channel,
+        duration=duration_str,
+        transcript=transcript[:15000],  # 토큰 제한
+    )
+
+    response = llm.invoke([
+        {"role": "system", "content": CONCEPT_EXTRACTION_SYSTEM_PROMPT},
+        {"role": "user", "content": user_message},
+    ])
+
+    result = extract_json_from_response(response.content)
+    return result.get("concepts", [])
+
+
+def detect_key_moments(
+    title: str,
+    channel: str,
+    duration: int,
+    transcript: str,
+) -> list[dict]:
+    """영상에서 핵심 순간을 감지합니다.
+
+    Args:
+        title: 영상 제목
+        channel: 채널명
+        duration: 영상 길이 (초)
+        transcript: 자막 텍스트
+
+    Returns:
+        핵심 순간 리스트 (timestamp, type, description, importance)
+    """
+    llm = get_llm()
+
+    duration_str = format_timestamp(duration)
+
+    user_message = KEY_MOMENTS_USER_PROMPT.format(
+        title=title,
+        channel=channel,
+        duration=duration_str,
+        transcript=transcript[:15000],  # 토큰 제한
+    )
+
+    response = llm.invoke([
+        {"role": "system", "content": KEY_MOMENTS_SYSTEM_PROMPT},
+        {"role": "user", "content": user_message},
+    ])
+
+    result = extract_json_from_response(response.content)
+    return result.get("key_moments", [])
 
 
 # LangGraph에서 사용할 도구 리스트

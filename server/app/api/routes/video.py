@@ -32,6 +32,8 @@ def analyze_video(request: VideoAnalysisRequest):
             summary=result.get("summary"),
             keywords=result.get("keywords", []),
             transcript_chunks=result.get("transcript_chunks", []),
+            concepts=result.get("concepts", []),
+            key_moments=result.get("key_moments", []),
         )
 
     except Exception as e:
