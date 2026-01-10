@@ -68,3 +68,84 @@ class NotionContentSearchResponse(BaseModel):
     results: list[NotionContentSearchResult]
     total_count: int
     error: str | None = None
+
+
+# =============================================================================
+# 데이터베이스 및 페이지 생성 관련 스키마
+# =============================================================================
+
+
+class NotionDatabaseInfo(BaseModel):
+    """Notion 데이터베이스 정보"""
+    id: str = Field(..., description="데이터베이스 ID")
+    title: str = Field(..., description="데이터베이스 제목")
+    url: str = Field(..., description="데이터베이스 URL")
+
+
+class NotionDatabaseListRequest(BaseModel):
+    """데이터베이스 목록 요청"""
+    access_token: str = Field(..., description="Notion access token")
+
+
+class NotionDatabaseListResponse(BaseModel):
+    """데이터베이스 목록 응답"""
+    success: bool
+    databases: list[NotionDatabaseInfo]
+    total_count: int
+    error: str | None = None
+
+
+class NotionPropertyOption(BaseModel):
+    """Notion 속성 옵션 (select, multi_select 등)"""
+    name: str
+    color: str = ""
+
+
+class NotionPropertyInfo(BaseModel):
+    """Notion 데이터베이스 속성 정보"""
+    id: str = Field(..., description="속성 ID")
+    name: str = Field(..., description="속성 이름")
+    type: str = Field(..., description="속성 타입 (title, rich_text, select 등)")
+    options: list[NotionPropertyOption] | None = Field(
+        None, description="select, multi_select, status의 옵션 목록"
+    )
+
+
+class NotionSchemaRequest(BaseModel):
+    """데이터베이스 스키마 요청"""
+    access_token: str = Field(..., description="Notion access token")
+    database_id: str = Field(..., description="데이터베이스 ID")
+
+
+class NotionSchemaResponse(BaseModel):
+    """데이터베이스 스키마 응답"""
+    success: bool
+    properties: list[NotionPropertyInfo]
+    error: str | None = None
+
+
+class NotionPropertyValue(BaseModel):
+    """속성 값"""
+    type: str = Field(..., description="속성 타입")
+    value: str | int | float | bool | list[str] | None = Field(
+        None, description="속성 값"
+    )
+
+
+class NotionCreatePageRequest(BaseModel):
+    """페이지 생성 요청"""
+    access_token: str = Field(..., description="Notion access token")
+    database_id: str = Field(..., description="저장할 데이터베이스 ID")
+    title: str = Field(..., description="페이지 제목")
+    markdown_content: str = Field(..., description="마크다운 형식의 본문 내용")
+    properties: dict[str, NotionPropertyValue] | None = Field(
+        None, description="사용자 지정 속성 {속성이름: {type, value}}"
+    )
+
+
+class NotionCreatePageResponse(BaseModel):
+    """페이지 생성 응답"""
+    success: bool
+    page_id: str | None = None
+    page_url: str | None = None
+    error: str | None = None

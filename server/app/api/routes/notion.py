@@ -1,8 +1,11 @@
 """Notion API 라우트"""
 
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import RedirectResponse
 
+from app.core.config import settings
 from app.api.schemas.notion import (
     NotionAuthResponse,
     NotionTokenResponse,
@@ -12,12 +15,24 @@ from app.api.schemas.notion import (
     NotionContentSearchRequest,
     NotionContentSearchResponse,
     NotionContentSearchResult,
+    NotionDatabaseInfo,
+    NotionDatabaseListRequest,
+    NotionDatabaseListResponse,
+    NotionSchemaRequest,
+    NotionSchemaResponse,
+    NotionPropertyInfo,
+    NotionPropertyOption,
+    NotionCreatePageRequest,
+    NotionCreatePageResponse,
 )
 from app.services.notion import (
     get_auth_url,
     exchange_code_for_token,
     fetch_pages_with_content,
     search_content,
+    get_databases,
+    get_database_schema,
+    create_database_page,
 )
 
 router = APIRouter(prefix="/api/v1/notion", tags=["notion"])
@@ -44,23 +59,35 @@ async def notion_login():
 
 
 @router.get("/callback")
-async def notion_callback(code: str):
+async def notion_callback(code: str | None = None, error: str | None = None):
     """Notion OAuth 콜백 처리
 
-    Notion 인증 완료 후 authorization code를 받아 access token으로 교환합니다.
+    Notion 인증 완료 후 authorization code를 받아 access token으로 교환하고,
+    프론트엔드 콜백 페이지로 리다이렉트합니다.
     """
+    frontend_callback = f"{settings.FRONTEND_URL}/notion/callback"
+
+    if error:
+        params = urlencode({"error": error})
+        return RedirectResponse(f"{frontend_callback}?{params}")
+
+    if not code:
+        params = urlencode({"error": "missing_code"})
+        return RedirectResponse(f"{frontend_callback}?{params}")
+
     try:
         token_data = await exchange_code_for_token(code)
 
-        return NotionTokenResponse(
-            access_token=token_data["access_token"],
-            workspace_name=token_data.get("workspace_name", ""),
-            workspace_id=token_data.get("workspace_id", ""),
-            bot_id=token_data.get("bot_id", ""),
-        )
+        params = urlencode({
+            "access_token": token_data["access_token"],
+            "workspace_name": token_data.get("workspace_name", ""),
+            "workspace_id": token_data.get("workspace_id", ""),
+        })
+        return RedirectResponse(f"{frontend_callback}?{params}")
 
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        params = urlencode({"error": str(e)})
+        return RedirectResponse(f"{frontend_callback}?{params}")
 
 
 @router.post("/search", response_model=NotionSearchResponse)
@@ -144,5 +171,118 @@ async def search_notion_content(
             success=False,
             results=[],
             total_count=0,
+            error=str(e),
+        )
+
+
+@router.post("/databases", response_model=NotionDatabaseListResponse)
+async def list_notion_databases(
+    request: NotionDatabaseListRequest,
+) -> NotionDatabaseListResponse:
+    """사용자가 접근 가능한 Notion 데이터베이스 목록 조회"""
+    try:
+        databases = await get_databases(access_token=request.access_token)
+
+        database_infos = [
+            NotionDatabaseInfo(
+                id=db.id,
+                title=db.title,
+                url=db.url,
+            )
+            for db in databases
+        ]
+
+        return NotionDatabaseListResponse(
+            success=True,
+            databases=database_infos,
+            total_count=len(database_infos),
+            error=None,
+        )
+
+    except Exception as e:
+        return NotionDatabaseListResponse(
+            success=False,
+            databases=[],
+            total_count=0,
+            error=str(e),
+        )
+
+
+@router.post("/databases/schema", response_model=NotionSchemaResponse)
+async def get_notion_database_schema(
+    request: NotionSchemaRequest,
+) -> NotionSchemaResponse:
+    """데이터베이스 스키마(속성 목록) 조회"""
+    try:
+        properties = await get_database_schema(
+            access_token=request.access_token,
+            database_id=request.database_id,
+        )
+
+        property_infos = [
+            NotionPropertyInfo(
+                id=prop.id,
+                name=prop.name,
+                type=prop.type,
+                options=[
+                    NotionPropertyOption(name=opt["name"], color=opt.get("color", ""))
+                    for opt in prop.options
+                ] if prop.options else None,
+            )
+            for prop in properties
+        ]
+
+        return NotionSchemaResponse(
+            success=True,
+            properties=property_infos,
+            error=None,
+        )
+
+    except Exception as e:
+        return NotionSchemaResponse(
+            success=False,
+            properties=[],
+            error=str(e),
+        )
+
+
+@router.post("/pages", response_model=NotionCreatePageResponse)
+async def create_notion_page(
+    request: NotionCreatePageRequest,
+) -> NotionCreatePageResponse:
+    """Notion 데이터베이스에 새 페이지 생성
+
+    마크다운 형식의 본문 내용을 Notion 블록으로 변환하여 저장합니다.
+    사용자 지정 속성도 함께 저장할 수 있습니다.
+    """
+    try:
+        # properties를 dict 형태로 변환
+        custom_properties = None
+        if request.properties:
+            custom_properties = {
+                name: {"type": prop.type, "value": prop.value}
+                for name, prop in request.properties.items()
+            }
+
+        result = await create_database_page(
+            access_token=request.access_token,
+            database_id=request.database_id,
+            title=request.title,
+            markdown_content=request.markdown_content,
+            custom_properties=custom_properties,
+        )
+
+        return NotionCreatePageResponse(
+            success=True,
+            page_id=result["id"],
+            page_url=result["url"],
+            error=None,
+        )
+
+    except Exception as e:
+        return NotionCreatePageResponse(
+            success=False,
+            page_id=None,
+            page_url=None,
             error=str(e),
         )
