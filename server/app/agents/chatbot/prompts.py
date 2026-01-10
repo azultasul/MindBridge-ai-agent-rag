@@ -17,18 +17,18 @@ SYSTEM_PROMPT = """당신은 사용자의 Notion 지식과 현재 영상을 연�
 ## 영상 자막 (타임스탬프 포함)
 {transcript}
 
-{related_docs_section}
+{rag_context_section}
 
 ## 답변 지침
 1. 질문이 영상 내용과 관련된 경우, 영상 요약과 자막을 참조하여 답변하세요.
-2. 관련 Notion 문서가 있으면 추가 맥락으로 활용하세요.
+2. 관련 문서(RAG 검색 결과)가 있으면 추가 맥락으로 활용하세요.
 3. 답변에 관련 타임스탬프를 포함하면 사용자가 해당 부분을 찾기 쉽습니다.
-4. 영상에 없는 내용은 추측하지 말고 "영상에서 다루지 않은 내용입니다"라고 말하세요.
+4. 영상에 없는 내용은 노션 문서를 참고하세요.
 5. 한국어로 답변하세요.
 """
 
-RELATED_DOCS_TEMPLATE = """## 관련 Notion 문서
-{docs}
+RAG_CONTEXT_TEMPLATE = """## 관련 문서 (RAG 검색 결과)
+{rag_docs}
 """
 
 NO_CONTEXT_SYSTEM_PROMPT = """당신은 친절한 AI 비서입니다.

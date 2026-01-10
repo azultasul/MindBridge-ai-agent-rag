@@ -10,9 +10,10 @@ from langchain_openai import ChatOpenAI
 from app.core.config import settings
 from app.agents.chatbot.prompts import (
     SYSTEM_PROMPT,
-    RELATED_DOCS_TEMPLATE,
+    RAG_CONTEXT_TEMPLATE,
     NO_CONTEXT_SYSTEM_PROMPT,
 )
+from app.agents.agent_librarian.tools import search_for_chat
 
 
 class ChatState(TypedDict):
@@ -23,7 +24,7 @@ class ChatState(TypedDict):
     video_channel: str
     video_summary: str
     transcript: str
-    related_docs: list[dict]  # RAG 결과 (선택적)
+    video_id: str  # RAG 검색용
 
     # 대화 기록
     messages: Annotated[Sequence[BaseMessage], operator.add]
@@ -39,27 +40,44 @@ def get_llm(streaming: bool = False) -> ChatOpenAI:
     )
 
 
-def build_system_message(state: ChatState) -> str:
+def format_rag_context(rag_results: list[dict]) -> str:
+    """RAG 검색 결과를 프롬프트용 텍스트로 변환합니다."""
+    if not rag_results:
+        return ""
+
+    parts = []
+    for doc in rag_results:
+        source_type = doc.get("source_type", "unknown")
+        text = doc.get("document", "")[:300]  # 텍스트 길이 제한
+        metadata = doc.get("metadata", {})
+
+        if source_type == "video":
+            start_time = metadata.get("start", 0)
+            parts.append(f"[영상 자막 {start_time:.0f}초] {text}")
+        else:
+            title = metadata.get("ndoc_title", "노션 문서")
+            parts.append(f"[{title}] {text}")
+
+    return "\n".join(parts)
+
+
+def build_system_message(state: ChatState, rag_context_text: str = "") -> str:
     """컨텍스트를 기반으로 시스템 메시지를 생성합니다."""
     # 영상 컨텍스트가 없는 경우
     if not state.get("video_title"):
         return NO_CONTEXT_SYSTEM_PROMPT
 
-    # 관련 문서 섹션 생성
-    related_docs_section = ""
-    if state.get("related_docs"):
-        docs_text = "\n".join([
-            f"- [{doc.get('title', 'Untitled')}]({doc.get('url', '')}): {doc.get('reason', '')}"
-            for doc in state["related_docs"]
-        ])
-        related_docs_section = RELATED_DOCS_TEMPLATE.format(docs=docs_text)
+    # RAG 컨텍스트 섹션 생성
+    rag_context_section = ""
+    if rag_context_text:
+        rag_context_section = RAG_CONTEXT_TEMPLATE.format(rag_docs=rag_context_text)
 
     return SYSTEM_PROMPT.format(
         video_title=state.get("video_title", ""),
         video_channel=state.get("video_channel", ""),
         video_summary=state.get("video_summary", "요약 정보 없음"),
         transcript=state.get("transcript", "자막 정보 없음")[:8000],  # 토큰 제한
-        related_docs_section=related_docs_section,
+        rag_context_section=rag_context_section,
     )
 
 
@@ -94,7 +112,7 @@ def run_chatbot(
 
     Args:
         message: 사용자 메시지
-        video_context: 영상 컨텍스트 (video_title, video_channel, video_summary, transcript)
+        video_context: 영상 컨텍스트 (video_id, video_title, video_channel, video_summary, transcript)
         chat_history: 이전 대화 기록 [{"role": "user"|"assistant", "content": "..."}]
 
     Returns:
@@ -103,17 +121,22 @@ def run_chatbot(
     llm = get_llm(streaming=False)
 
     # 상태 구성
+    video_id = video_context.get("video_id", "") if video_context else ""
     state: ChatState = {
         "video_title": video_context.get("video_title", "") if video_context else "",
         "video_channel": video_context.get("video_channel", "") if video_context else "",
         "video_summary": video_context.get("video_summary", "") if video_context else "",
         "transcript": video_context.get("transcript", "") if video_context else "",
-        "related_docs": video_context.get("related_docs", []) if video_context else [],
+        "video_id": video_id,
         "messages": [],
     }
 
+    # RAG 검색 (매 메시지마다)
+    rag_results = search_for_chat(query=message, video_id=video_id, top_k=5)
+    rag_context_text = format_rag_context(rag_results)
+
     # 시스템 메시지 생성
-    system_message = build_system_message(state)
+    system_message = build_system_message(state, rag_context_text)
     messages = [SystemMessage(content=system_message)]
 
     # 대화 기록 추가
@@ -142,7 +165,7 @@ async def stream_chatbot(
 
     Args:
         message: 사용자 메시지
-        video_context: 영상 컨텍스트
+        video_context: 영상 컨텍스트 (video_id, video_title, video_channel, video_summary, transcript)
         chat_history: 이전 대화 기록
 
     Yields:
@@ -151,17 +174,22 @@ async def stream_chatbot(
     llm = get_llm(streaming=True)
 
     # 상태 구성
+    video_id = video_context.get("video_id", "") if video_context else ""
     state: ChatState = {
         "video_title": video_context.get("video_title", "") if video_context else "",
         "video_channel": video_context.get("video_channel", "") if video_context else "",
         "video_summary": video_context.get("video_summary", "") if video_context else "",
         "transcript": video_context.get("transcript", "") if video_context else "",
-        "related_docs": video_context.get("related_docs", []) if video_context else [],
+        "video_id": video_id,
         "messages": [],
     }
 
+    # RAG 검색 (매 메시지마다)
+    rag_results = search_for_chat(query=message, video_id=video_id, top_k=5)
+    rag_context_text = format_rag_context(rag_results)
+
     # 시스템 메시지 생성
-    system_message = build_system_message(state)
+    system_message = build_system_message(state, rag_context_text)
     messages = [SystemMessage(content=system_message)]
 
     # 대화 기록 추가
