@@ -13,6 +13,7 @@ class ChatMessage(BaseModel):
 class VideoContext(BaseModel):
     """영상 컨텍스트."""
 
+    video_id: str = Field(default="", description="YouTube 영상 ID")
     video_title: str = Field(default="", description="영상 제목")
     video_channel: str = Field(default="", description="채널명")
     video_summary: str = Field(default="", description="영상 요약")

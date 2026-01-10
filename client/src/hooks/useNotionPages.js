@@ -10,10 +10,10 @@ import {
 
 export function useNotionPages() {
   const accessToken = useNotionStore((state) => state.accessToken);
-  const { setAvailablePages, setLoadingPages, setError } = useNotionStore();
+  const { availablePages, setAvailablePages, setLoadingPages, setError } = useNotionStore();
 
   // 페이지 목록 가져오기 (자동 실행 - 메타데이터만)
-  const { data, isLoading, refetch } = useQuery({
+  const { isLoading, refetch } = useQuery({
     queryKey: ["notion-pages", accessToken],
     queryFn: () => searchNotionPagesMetadata(accessToken),
     enabled: !!accessToken,
@@ -68,10 +68,14 @@ export function useNotionPages() {
   );
 
   return {
-    pages: data?.pages || [],  // ✅ 항상 배열 반환
+    pages: availablePages,  // store 기반
     isLoading: isLoading || searchMutation.isPending || searchContentMutation.isPending,
     search,  // 제목 검색
     searchByContent,  // 내용 검색
     refetch,
   };
 }
+
+
+
+

@@ -282,3 +282,84 @@ def format_timestamp(seconds: float) -> str:
     if hours > 0:
         return f"{hours:02d}:{minutes:02d}:{secs:02d}"
     return f"{minutes:02d}:{secs:02d}"
+
+
+def chunk_for_vector_db(
+    segments: list[TranscriptSegment],
+    video_id: str,
+    metadata: dict,
+    chunk_duration: float = 60.0,  # 1분
+    overlap_duration: float = 5.0,  # 5초 오버랩
+) -> list[dict]:
+    """벡터 DB용 자막 청킹 (60초 단위 + 5초 오버랩).
+
+    Args:
+        segments: 자막 세그먼트 리스트
+        video_id: YouTube 영상 ID
+        metadata: 영상 메타데이터 (title, channel 등)
+        chunk_duration: 청크 길이 (초, 기본 60초)
+        overlap_duration: 오버랩 길이 (초, 기본 5초)
+
+    Returns:
+        벡터 DB 저장용 청크 리스트
+        각 청크는 {"text": str, "metadata": dict} 형태
+    """
+    if not segments:
+        return []
+
+    chunks = []
+    current_text = []
+    current_start = segments[0].start if segments else 0.0
+    chunk_index = 0
+
+    for segment in segments:
+        # 청크 길이 초과 시 새 청크 생성
+        if segment.start - current_start >= chunk_duration:
+            text = " ".join(current_text).strip()
+            if len(text) >= 20:  # 최소 길이 필터
+                chunks.append({
+                    "text": text,
+                    "metadata": {
+                        "video_id": video_id,
+                        "segment_id": f"{video_id}_{int(current_start)}",
+                        "video_title": metadata.get("title", ""),
+                        "video_channel": metadata.get("channel", ""),
+                        "video_url": f"https://youtu.be/{video_id}",
+                        "start": current_start,
+                        "chunk_index": chunk_index,
+                        "timestamp_link": f"https://youtu.be/{video_id}?t={int(current_start)}",
+                        "formatted_timestamp": format_timestamp(current_start),
+                    },
+                })
+                chunk_index += 1
+
+            # 오버랩 처리 (마지막 5초 유지)
+            overlap_start = max(0, segment.start - overlap_duration)
+            current_text = [
+                s.text for s in segments
+                if overlap_start <= s.start < segment.start
+            ]
+            current_start = segment.start
+
+        current_text.append(segment.text)
+
+    # 마지막 청크 추가
+    if current_text:
+        text = " ".join(current_text).strip()
+        if len(text) >= 20:
+            chunks.append({
+                "text": text,
+                "metadata": {
+                    "video_id": video_id,
+                    "segment_id": f"{video_id}_{int(current_start)}",
+                    "video_title": metadata.get("title", ""),
+                    "video_channel": metadata.get("channel", ""),
+                    "video_url": f"https://youtu.be/{video_id}",
+                    "start": current_start,
+                    "chunk_index": chunk_index,
+                    "timestamp_link": f"https://youtu.be/{video_id}?t={int(current_start)}",
+                    "formatted_timestamp": format_timestamp(current_start),
+                },
+            })
+
+    return chunks

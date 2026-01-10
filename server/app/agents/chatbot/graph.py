@@ -19,6 +19,7 @@ class ChatState(TypedDict):
     """Chatbot 상태."""
 
     # 컨텍스트 (영상 정보)
+    video_id: str
     video_title: str
     video_channel: str
     video_summary: str
@@ -39,7 +40,47 @@ def get_llm(streaming: bool = False) -> ChatOpenAI:
     )
 
 
-def build_system_message(state: ChatState) -> str:
+def search_relevant_segments(
+    query: str,
+    video_id: str,
+    top_k: int = 5,
+) -> list[dict]:
+    """사용자 질문에 관련된 자막 세그먼트를 검색합니다.
+
+    Args:
+        query: 사용자 질문
+        video_id: YouTube 영상 ID
+        top_k: 반환할 결과 개수
+
+    Returns:
+        검색 결과 리스트 (텍스트, 타임스탬프, 링크 포함)
+    """
+    from app.services.vector_store import TranscriptVectorStore
+
+    print(f"\n[RAG Search] Called with query='{query}', video_id='{video_id}'")
+
+    try:
+        vector_store = TranscriptVectorStore()
+        results = vector_store.search_by_query(
+            query=query,
+            video_id=video_id,
+            top_k=top_k,
+        )
+        print(f"[RAG Search] Found {len(results)} results")
+        if results:
+            for i, r in enumerate(results[:3]):  # 상위 3개만 로그
+                print(f"  Result {i+1}: [{r['timestamp']}] {r['text'][:80]}...")
+        else:
+            print(f"[RAG Search] WARNING: No results found!")
+        return results
+    except Exception as e:
+        print(f"[RAG Search] ERROR: {e}")
+        import traceback
+        traceback.print_exc()
+        return []
+
+
+def build_system_message(state: ChatState, related_segments: str = "") -> str:
     """컨텍스트를 기반으로 시스템 메시지를 생성합니다."""
     # 영상 컨텍스트가 없는 경우
     if not state.get("video_title"):
@@ -92,10 +133,11 @@ def build_system_message(state: ChatState) -> str:
             related_docs_section = RELATED_DOCS_TEMPLATE.format(docs=docs_text)
 
     return SYSTEM_PROMPT.format(
+        video_id=state.get("video_id", ""),
         video_title=state.get("video_title", ""),
         video_channel=state.get("video_channel", ""),
         video_summary=state.get("video_summary", "요약 정보 없음"),
-        transcript=state.get("transcript", "자막 정보 없음")[:8000],  # 토큰 제한
+        related_segments=related_segments if related_segments else "검색 결과 없음",
         related_docs_section=related_docs_section,
     )
 
@@ -141,16 +183,40 @@ def run_chatbot(
 
     # 상태 구성
     state: ChatState = {
+        "video_id": video_context.get("video_id", "") if video_context else "",
         "video_title": video_context.get("video_title", "") if video_context else "",
         "video_channel": video_context.get("video_channel", "") if video_context else "",
         "video_summary": video_context.get("video_summary", "") if video_context else "",
-        "transcript": video_context.get("transcript", "") if video_context else "",
+        "transcript": "",  # 더 이상 전체 자막 사용 안함 (RAG로 대체)
         "related_docs": video_context.get("related_docs", []) if video_context else [],
         "messages": [],
     }
 
-    # 시스템 메시지 생성
-    system_message = build_system_message(state)
+    # RAG 검색: 관련 자막 세그먼트 찾기
+    related_segments_text = ""
+    if state["video_id"]:
+        print(f"\n[Chatbot] Starting RAG search for video_id: {state['video_id']}")
+        segments = search_relevant_segments(
+            query=message,
+            video_id=state["video_id"],
+            top_k=5,
+        )
+
+        if segments:
+            segments_text = []
+            for seg in segments:
+                segments_text.append(
+                    f"[{seg['timestamp']}]({seg['timestamp_link']}) {seg['text']}"
+                )
+            related_segments_text = "\n\n".join(segments_text)
+            print(f"[Chatbot] Created context with {len(segments)} segments")
+        else:
+            print(f"[Chatbot] WARNING: No segments found for query!")
+    else:
+        print(f"[Chatbot] WARNING: No video_id provided!")
+
+    # 시스템 메시지 생성 (RAG 결과 포함)
+    system_message = build_system_message(state, related_segments_text)
     messages = [SystemMessage(content=system_message)]
 
     # 대화 기록 추가
@@ -189,16 +255,40 @@ async def stream_chatbot(
 
     # 상태 구성
     state: ChatState = {
+        "video_id": video_context.get("video_id", "") if video_context else "",
         "video_title": video_context.get("video_title", "") if video_context else "",
         "video_channel": video_context.get("video_channel", "") if video_context else "",
         "video_summary": video_context.get("video_summary", "") if video_context else "",
-        "transcript": video_context.get("transcript", "") if video_context else "",
+        "transcript": "",  # 더 이상 전체 자막 사용 안함 (RAG로 대체)
         "related_docs": video_context.get("related_docs", []) if video_context else [],
         "messages": [],
     }
 
-    # 시스템 메시지 생성
-    system_message = build_system_message(state)
+    # RAG 검색: 관련 자막 세그먼트 찾기
+    related_segments_text = ""
+    if state["video_id"]:
+        print(f"\n[Chatbot] Starting RAG search for video_id: {state['video_id']}")
+        segments = search_relevant_segments(
+            query=message,
+            video_id=state["video_id"],
+            top_k=5,
+        )
+
+        if segments:
+            segments_text = []
+            for seg in segments:
+                segments_text.append(
+                    f"[{seg['timestamp']}]({seg['timestamp_link']}) {seg['text']}"
+                )
+            related_segments_text = "\n\n".join(segments_text)
+            print(f"[Chatbot] Created context with {len(segments)} segments")
+        else:
+            print(f"[Chatbot] WARNING: No segments found for query!")
+    else:
+        print(f"[Chatbot] WARNING: No video_id provided!")
+
+    # 시스템 메시지 생성 (RAG 결과 포함)
+    system_message = build_system_message(state, related_segments_text)
     messages = [SystemMessage(content=system_message)]
 
     # 대화 기록 추가

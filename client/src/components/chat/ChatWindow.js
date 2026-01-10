@@ -5,6 +5,7 @@ import { useChatStore } from "@/stores/chatStore";
 import { useAnalysisStore } from "@/stores/analysisStore";
 import { summarizeDialogue } from "@/lib/api";
 import ChatInput from "./ChatInput";
+import MessageContent from "./MessageContent";
 
 export default function ChatWindow() {
   const messages = useChatStore((state) => state.messages);
@@ -89,7 +90,7 @@ export default function ChatWindow() {
                       : "bg-slate-100 text-slate-900"
                   }`}
                 >
-                  <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+                  <MessageContent content={message.content} role={message.role} />
                   {message.role === "assistant" &&
                     isStreaming &&
                     idx === messages.length - 1 && (

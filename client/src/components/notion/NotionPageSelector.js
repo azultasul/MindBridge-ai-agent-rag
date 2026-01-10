@@ -11,8 +11,10 @@ export default function NotionPageSelector({ onComplete }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [isFetchingContent, setIsFetchingContent] = useState(false);
 
-  const { pages, isLoading, search, searchByContent, refetch } = useNotionPages();
-  const { selectedPages, togglePageSelection, accessToken, updatePagesContent } = useNotionStore();
+  const { pages, isLoading, search, searchByContent, refetch } =
+    useNotionPages();
+  const { selectedPages, togglePageSelection, accessToken, updatePagesContent } =
+    useNotionStore();
 
   // Step 2a: 로딩이 완료되면 자동으로 listing으로 이동
   useEffect(() => {
@@ -86,6 +88,13 @@ export default function NotionPageSelector({ onComplete }) {
             </p>
           </button>
         </div>
+
+        <button
+          onClick={onComplete}
+          className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          선택하지 않고 나가기
+        </button>
       </div>
     );
   }
@@ -144,7 +153,11 @@ export default function NotionPageSelector({ onComplete }) {
         </div>
 
         <button
-          onClick={() => setStep("choice")}
+          onClick={() => {
+            setSearchMode(null);
+            setSearchQuery("");
+            setStep("choice");
+          }}
           className="text-sm text-slate-500 hover:text-slate-700"
         >
           ← 뒤로가기
@@ -196,7 +209,10 @@ export default function NotionPageSelector({ onComplete }) {
           </button>
           <button
             type="button"
-            onClick={() => setStep("search-mode")}
+            onClick={() => {
+              setSearchQuery("");
+              setStep("search-mode");
+            }}
             className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             ← 뒤로
@@ -218,6 +234,13 @@ export default function NotionPageSelector({ onComplete }) {
               : `완료 (${selectedPages.length}개 선택)`}
           </button>
         </div>
+
+        <button
+          onClick={onComplete}
+          className="text-sm text-slate-500 hover:text-slate-700"
+        >
+          선택하지 않고 나가기
+        </button>
       </div>
     );
   }
@@ -254,6 +277,13 @@ export default function NotionPageSelector({ onComplete }) {
               : `완료 (${selectedPages.length}개 선택)`}
           </button>
         </div>
+
+        <button
+          onClick={onComplete}
+          className="text-sm text-slate-500 hover:text-slate-700"
+        >
+          선택하지 않고 나가기
+        </button>
       </div>
     );
   }
