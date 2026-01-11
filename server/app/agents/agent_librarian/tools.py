@@ -8,6 +8,8 @@ Agent Librarian Tools - 벡터 DB 서비스 레이어
 4. search_contexts - 채팅용 컨텍스트 검색
 """
 
+import re
+import textwrap
 from typing import List, Dict, Any
 from collections import defaultdict
 
@@ -110,68 +112,143 @@ def video2db(video_analysis_result: Dict[str, Any]) -> Dict[str, Any]:
 # [2] 노션 문서 저장 (청크 분할)
 # ============================================================
 
-def chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> List[str]:
+def split_markdown(md: str, max_len: int = 900) -> List[str]:
     """
-    텍스트를 청크로 분할
+    마크다운 텍스트를 헤딩 기준으로 청크 분할
 
     Args:
-        text: 분할할 텍스트
-        chunk_size: 청크 크기 (문자 수)
-        overlap: 오버랩 크기
+        md: 마크다운 텍스트
+        max_len: 최대 청크 길이 (초과 시 추가 분할)
 
     Returns:
         청크 리스트
     """
-    if not text:
+    if not md:
         return []
 
-    chunks = []
-    start = 0
+    parts = []
+    buf = []
 
-    while start < len(text):
-        end = start + chunk_size
-        chunk = text[start:end]
-        chunks.append(chunk)
-        start = end - overlap
+    for line in md.splitlines():
+        # 헤딩을 만나면 현재 버퍼 저장 후 새로 시작
+        if re.match(r"^#{1,6}\s", line) and buf:
+            chunk = "\n".join(buf).strip()
+            if len(chunk) > max_len:
+                parts += textwrap.wrap(chunk, max_len, break_long_words=False, break_on_hyphens=False)
+            elif chunk:
+                parts.append(chunk)
+            buf = [line]
+        else:
+            buf.append(line)
 
-    return chunks
+    # 마지막 버퍼 저장
+    if buf:
+        chunk = "\n".join(buf).strip()
+        if len(chunk) > max_len:
+            parts += textwrap.wrap(chunk, max_len, break_long_words=False, break_on_hyphens=False)
+        elif chunk:
+            parts.append(chunk)
+
+    return [p for p in parts if p.strip()]
 
 
-def notion2db(notion_sync_result: Dict[str, Any]) -> Dict[str, Any]:
+def _extract_notion_id(url: str) -> str:
+    """노션 URL에서 페이지 ID 추출"""
+    if not url:
+        return ""
+    # https://notion.so/page-id 또는 https://notion.so/workspace/page-id
+    parts = url.rstrip("/").split("/")
+    if parts:
+        # page-id 또는 page-id#block-id 형태
+        page_part = parts[-1].split("#")[0].split("?")[0]
+        # UUID 형태가 아닌 경우 마지막 32자리 추출 시도
+        if len(page_part) >= 32:
+            return page_part[-32:]
+        return page_part
+    return ""
+
+
+def _format_block_as_markdown(block: Dict[str, Any]) -> str:
+    """블록을 마크다운 형식으로 변환"""
+    block_type = block.get("type", "")
+    text = block.get("text", "")
+
+    if not text and block_type not in ("code", "equation"):
+        return ""
+
+    # 헤딩
+    if block_type == "heading_1":
+        return f"# {text}"
+    if block_type == "heading_2":
+        return f"## {text}"
+    if block_type == "heading_3":
+        return f"### {text}"
+
+    # 리스트
+    if block_type in ("bulleted_list_item", "numbered_list_item", "to_do"):
+        depth = block.get("depth", 0)
+        indent = "  " * depth
+        return f"{indent}- {text}"
+
+    # 인용
+    if block_type == "quote":
+        return f"> {text}"
+
+    # 코드
+    if block_type == "code":
+        lang = block.get("language", "")
+        return f"```{lang}\n{text}\n```"
+
+    # 콜아웃
+    if block_type == "callout":
+        return f"💡 {text}"
+
+    # 수식
+    if block_type == "equation":
+        expression = block.get("expression", text)
+        return f"${expression}$"
+
+    # 테이블 행
+    if block_type == "table_row":
+        cells = block.get("cells", [])
+        if cells:
+            return " | ".join(cells)
+        return text
+
+    # 토글, 단락 등 기본
+    return text
+
+
+def _get_content_from_blocks(content_blocks: List[Dict[str, Any]]) -> str:
+    """content_blocks에서 마크다운 형식으로 텍스트 추출"""
+    lines = []
+    for block in content_blocks:
+        formatted = _format_block_as_markdown(block)
+        if formatted:
+            lines.append(formatted)
+    return "\n".join(lines)
+
+
+def notion2db(notion_docs: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
-    노션 문서 연동 API 응답을 벡터 DB에 저장
+    노션 문서를 벡터 DB에 저장
 
     Args:
-        notion_sync_result: 노션 연동 API 응답
-            {
-                "success": true,
-                "results": [
-                    {
-                        "id": "...",
-                        "title": "...",
-                        "url": "...",
-                        "content": "..."
-                    }
-                ],
-                "total_count": 1
-            }
+        notion_docs: 노션 문서 리스트
+            [
+                {
+                    "title": "페이지 제목",
+                    "url": "https://notion.so/page-id",
+                    "content": "전체 텍스트 내용...",  # 선택적
+                    "content_blocks": [...]  # 선택적
+                }
+            ]
 
     Returns:
         {"success": bool, "docs_stored": int, "chunks_stored": int, "error": str | None}
     """
     try:
-        if not notion_sync_result.get("success"):
-            return {
-                "success": False,
-                "docs_stored": 0,
-                "chunks_stored": 0,
-                "error": "노션 연동 결과가 유효하지 않습니다"
-            }
-
-        results = notion_sync_result.get("results", [])
-        total_count = notion_sync_result.get("total_count", len(results))
-
-        if not results:
+        if not notion_docs:
             return {
                 "success": True,
                 "docs_stored": 0,
@@ -185,17 +262,23 @@ def notion2db(notion_sync_result: Dict[str, Any]) -> Dict[str, Any]:
         docs_stored = 0
         total_chunks_stored = 0
 
-        for doc in results:
-            ndoc_id = doc.get("id", "")
+        for doc in notion_docs:
             ndoc_title = doc.get("title", "")
             url = doc.get("url", "")
-            content = doc.get("content", "")
+            ndoc_id = _extract_notion_id(url)
+
+            # content_blocks 우선 (마크다운 형식 유지), 없으면 content 사용
+            content_blocks = doc.get("content_blocks", [])
+            if content_blocks:
+                content = _get_content_from_blocks(content_blocks)
+            else:
+                content = doc.get("content", "")
 
             if not ndoc_id or not content:
                 continue
 
-            # 청크 분할
-            chunks = chunk_text(content)
+            # 헤딩 기준 청크 분할
+            chunks = split_markdown(content)
 
             if not chunks:
                 continue
@@ -206,7 +289,6 @@ def notion2db(notion_sync_result: Dict[str, Any]) -> Dict[str, Any]:
                 ndoc_title=ndoc_title,
                 url=url,
                 chunks=chunks,
-                total_count=total_count
             )
 
             docs_stored += 1
@@ -232,16 +314,17 @@ def notion2db(notion_sync_result: Dict[str, Any]) -> Dict[str, Any]:
 # [3] 관련 문서 추천 (2단계 방식)
 # ============================================================
 
-def recommend_docs_3(
+def recommend_docs(
     video_analysis_result: Dict[str, Any],
     top_k: int = 3
 ) -> Dict[str, Any]:
     """
     영상 기반으로 관련 노션 문서 Top 3 추천
 
-    2단계 방식:
-    1단계: 키워드 필터링으로 노션 문서 선별
-    2단계: 영상 청크와 노션 청크 비교 후 점수 집계
+    - 노션 문서가 5개 이하: 전체 문서 반환 (필터링/리랭킹 생략)
+    - 노션 문서가 6개 이상: 2단계 방식 적용
+        1단계: 키워드 필터링으로 노션 문서 선별
+        2단계: 영상 청크와 노션 청크 비교 후 점수 집계
 
     Args:
         video_analysis_result: 영상 분석 결과
@@ -277,10 +360,38 @@ def recommend_docs_3(
         # 서비스 인스턴스
         chroma = get_vector_store()
 
-        # 1단계: 키워드 기반 검색
+        # 전체 노션 문서 조회
+        all_notion_docs = chroma.get_all_notion_docs()
+
+        if not all_notion_docs:
+            return {
+                "success": True,
+                "recommendations": [],
+                "error": None
+            }
+
+        # 노션 문서가 5개 이하면 필터링/리랭킹 없이 전체 반환
+        if len(all_notion_docs) <= 5:
+            recommendations = [
+                {
+                    "ndoc_id": doc["ndoc_id"],
+                    "ndoc_title": doc["ndoc_title"],
+                    "url": doc["url"],
+                    "score": 1.0
+                }
+                for doc in all_notion_docs[:top_k]
+            ]
+            return {
+                "success": True,
+                "recommendations": recommendations,
+                "error": None
+            }
+
+        # === 노션 문서가 6개 이상: 2단계 방식 적용 ===
+
+        # 1단계: 키워드 기반 검색으로 후보 문서 선별
         keywords_text = " ".join(keywords)
 
-        # 키워드 필터링으로 노션 청크 검색 (10개)
         notion_results = chroma.search_notion_by_keyword_filter(
             query=keywords_text,
             keywords=keywords,
@@ -294,30 +405,41 @@ def recommend_docs_3(
                 "error": None
             }
 
-        # 2단계: 영상 청크와 노션 청크 비교
-        doc_scores = defaultdict(float)
+        # 후보 문서 ID 추출
+        candidate_ndoc_ids = list({
+            r.get("metadata", {}).get("ndoc_id")
+            for r in notion_results
+            if r.get("metadata", {}).get("ndoc_id")
+        })
+
+        # 후보 문서 정보 저장
         doc_info = {}
+        for r in notion_results:
+            ndoc_id = r.get("metadata", {}).get("ndoc_id", "")
+            if ndoc_id and ndoc_id not in doc_info:
+                doc_info[ndoc_id] = {
+                    "ndoc_id": ndoc_id,
+                    "ndoc_title": r.get("metadata", {}).get("ndoc_title", ""),
+                    "url": r.get("metadata", {}).get("url", "")
+                }
+
+        # 2단계: 영상 청크와 후보 노션 청크 비교
+        doc_scores = defaultdict(float)
 
         for chunk in transcript_chunks:
             chunk_query = chunk.get("text", "")
 
-            # 노션 청크 검색 (내부에서 임베딩 처리)
+            # 후보 문서 내에서만 검색
             results = chroma.search_notion_chunks(
                 query=chunk_query,
-                top_k=5
+                top_k=5,
+                ndoc_id=candidate_ndoc_ids
             )
 
             for result in results:
                 ndoc_id = result.get("metadata", {}).get("ndoc_id", "")
                 if ndoc_id:
                     doc_scores[ndoc_id] += result.get("score", 0)
-
-                    if ndoc_id not in doc_info:
-                        doc_info[ndoc_id] = {
-                            "ndoc_id": ndoc_id,
-                            "ndoc_title": result.get("metadata", {}).get("ndoc_title", ""),
-                            "url": result.get("metadata", {}).get("url", "")
-                        }
 
         # 점수 기준 정렬
         sorted_docs = sorted(

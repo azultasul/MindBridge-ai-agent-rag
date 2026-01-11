@@ -179,7 +179,6 @@ class VectorStore:
         ndoc_title: str,
         url: str,
         chunks: List[str],
-        total_count: int = 1
     ) -> int:
         """
         노션 문서 청크를 벡터 DB에 저장 (내부에서 임베딩 생성)
@@ -189,7 +188,6 @@ class VectorStore:
             ndoc_title: 문서 제목
             url: 노션 URL
             chunks: 청크 텍스트 리스트
-            total_count: 전체 문서 수 (메타데이터용)
 
         Returns:
             저장된 청크 수
@@ -207,7 +205,6 @@ class VectorStore:
                 "ndoc_title": ndoc_title,
                 "url": url,
                 "chunk_index": i,
-                "total_count": total_count,
                 "type": "notion_chunk"
             })
 
@@ -227,7 +224,7 @@ class VectorStore:
         self,
         query: str,
         top_k: int = 10,
-        ndoc_id: Optional[str] = None
+        ndoc_id: Optional[str | List[str]] = None
     ) -> List[Dict[str, Any]]:
         """
         노션 청크에서 유사한 벡터 검색 (내부에서 쿼리 임베딩 생성)
@@ -235,7 +232,7 @@ class VectorStore:
         Args:
             query: 검색 쿼리 텍스트
             top_k: 반환할 결과 수
-            ndoc_id: 특정 문서로 필터 (선택)
+            ndoc_id: 특정 문서로 필터 (str 또는 List[str])
 
         Returns:
             검색 결과 리스트
@@ -244,7 +241,10 @@ class VectorStore:
 
         where_filter = None
         if ndoc_id:
-            where_filter = {"ndoc_id": ndoc_id}
+            if isinstance(ndoc_id, list):
+                where_filter = {"ndoc_id": {"$in": ndoc_id}}
+            else:
+                where_filter = {"ndoc_id": ndoc_id}
 
         results = self.notion_collection.query(
             query_embeddings=[query_embedding],
