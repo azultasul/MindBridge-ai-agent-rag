@@ -1,9 +1,9 @@
 """Services for Agent Librarian"""
 
-from .chroma_service import ChromaService
-from .reranking_service import RerankingService
+from .vector_store import VectorStore
+from .rag import RAG
 
 __all__ = [
-    "ChromaService",
-    "RerankingService",
+    "VectorStore",
+    "RAG",
 ]

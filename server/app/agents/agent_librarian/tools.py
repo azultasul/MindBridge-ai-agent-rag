@@ -2,48 +2,48 @@
 Agent Librarian Tools - 벡터 DB 서비스 레이어
 
 제공 기능:
-1. store_video_analysis - 영상 분석 결과 저장
-2. store_notion_documents - 노션 문서 저장 (청크 분할)
-3. recommend_related_docs - 관련 문서 Top 3 추천
-4. search_for_chat - 채팅용 컨텍스트 검색
+1. video2db - 영상 분석 결과 저장
+2. notion2db - 노션 문서 저장 (청크 분할)
+3. recommend_docs_3 - 관련 문서 Top 3 추천
+4. search_contexts - 채팅용 컨텍스트 검색
 """
 
 from typing import List, Dict, Any
 from collections import defaultdict
 
-from .services.chroma_service import ChromaService
-from .services.reranking_service import RerankingService
+from .services.vector_store import VectorStore
+from .services.rag import RAG
 
 
 # ============================================================
 # 싱글톤 서비스 인스턴스
 # ============================================================
 
-_chroma_service = None
-_reranking_service = None
+_vector_store = None
+_rag = None
 
 
-def get_chroma_service() -> ChromaService:
-    """ChromaDB 서비스 싱글톤"""
-    global _chroma_service
-    if _chroma_service is None:
-        _chroma_service = ChromaService()
-    return _chroma_service
+def get_vector_store() -> VectorStore:
+    """벡터 저장소 싱글톤"""
+    global _vector_store
+    if _vector_store is None:
+        _vector_store = VectorStore()
+    return _vector_store
 
 
-def get_reranking_service() -> RerankingService:
-    """리랭킹 서비스 싱글톤 (Bi-Encoder + Cross-Encoder)"""
-    global _reranking_service
-    if _reranking_service is None:
-        _reranking_service = RerankingService()
-    return _reranking_service
+def get_rag() -> RAG:
+    """RAG 검색 파이프라인 싱글톤"""
+    global _rag
+    if _rag is None:
+        _rag = RAG(get_vector_store())
+    return _rag
 
 
 # ============================================================
 # [1] 영상 분석 결과 저장
 # ============================================================
 
-def store_video_analysis(video_analysis_result: Dict[str, Any]) -> Dict[str, Any]:
+def video2db(video_analysis_result: Dict[str, Any]) -> Dict[str, Any]:
     """
     영상 분석 API 응답을 벡터 DB에 저장
 
@@ -82,20 +82,14 @@ def store_video_analysis(video_analysis_result: Dict[str, Any]) -> Dict[str, Any
             }
 
         # 서비스 인스턴스
-        chroma = get_chroma_service()
-        reranking = get_reranking_service()
+        chroma = get_vector_store()
 
-        # 청크 텍스트 추출 및 임베딩
-        chunk_texts = [chunk.get("text", "") for chunk in transcript_chunks]
-        embeddings = reranking.encode_batch(chunk_texts)
-
-        # 벡터 DB에 저장
+        # 벡터 DB에 저장 (내부에서 임베딩 처리)
         stored_count = chroma.add_video_chunks(
             video_id=video_id,
             video_title=video_title,
             keywords=keywords,
             chunks=transcript_chunks,
-            embeddings=embeddings
         )
 
         return {
@@ -143,7 +137,7 @@ def chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> List[str]
     return chunks
 
 
-def store_notion_documents(notion_sync_result: Dict[str, Any]) -> Dict[str, Any]:
+def notion2db(notion_sync_result: Dict[str, Any]) -> Dict[str, Any]:
     """
     노션 문서 연동 API 응답을 벡터 DB에 저장
 
@@ -186,8 +180,7 @@ def store_notion_documents(notion_sync_result: Dict[str, Any]) -> Dict[str, Any]
             }
 
         # 서비스 인스턴스
-        chroma = get_chroma_service()
-        reranking = get_reranking_service()
+        chroma = get_vector_store()
 
         docs_stored = 0
         total_chunks_stored = 0
@@ -207,16 +200,12 @@ def store_notion_documents(notion_sync_result: Dict[str, Any]) -> Dict[str, Any]
             if not chunks:
                 continue
 
-            # 임베딩 생성
-            embeddings = reranking.encode_batch(chunks)
-
-            # 벡터 DB에 저장
+            # 벡터 DB에 저장 (내부에서 임베딩 처리)
             chunks_stored = chroma.add_notion_chunks(
                 ndoc_id=ndoc_id,
                 ndoc_title=ndoc_title,
                 url=url,
                 chunks=chunks,
-                embeddings=embeddings,
                 total_count=total_count
             )
 
@@ -243,7 +232,7 @@ def store_notion_documents(notion_sync_result: Dict[str, Any]) -> Dict[str, Any]
 # [3] 관련 문서 추천 (2단계 방식)
 # ============================================================
 
-def recommend_related_docs(
+def recommend_docs_3(
     video_analysis_result: Dict[str, Any],
     top_k: int = 3
 ) -> Dict[str, Any]:
@@ -286,16 +275,14 @@ def recommend_related_docs(
             }
 
         # 서비스 인스턴스
-        chroma = get_chroma_service()
-        reranking = get_reranking_service()
+        chroma = get_vector_store()
 
-        # 1단계: 키워드 기반 임베딩 생성
+        # 1단계: 키워드 기반 검색
         keywords_text = " ".join(keywords)
-        keywords_embedding = reranking.encode(keywords_text)
 
         # 키워드 필터링으로 노션 청크 검색 (10개)
         notion_results = chroma.search_notion_by_keyword_filter(
-            query_embedding=keywords_embedding,
+            query=keywords_text,
             keywords=keywords,
             top_k=10
         )
@@ -312,12 +299,11 @@ def recommend_related_docs(
         doc_info = {}
 
         for chunk in transcript_chunks:
-            chunk_text = chunk.get("text", "")
-            chunk_embedding = reranking.encode(chunk_text)
+            chunk_query = chunk.get("text", "")
 
-            # 노션 청크 검색
+            # 노션 청크 검색 (내부에서 임베딩 처리)
             results = chroma.search_notion_chunks(
-                query_embedding=chunk_embedding,
+                query=chunk_query,
                 top_k=5
             )
 
@@ -363,10 +349,10 @@ def recommend_related_docs(
 
 
 # ============================================================
-# [4] 채팅용 컨텍스트 검색 (Bi-Encoder + Cross-Encoder)
+# [4] 채팅용 컨텍스트 검색 (RAG 파이프라인)
 # ============================================================
 
-def search_for_chat(
+def search_contexts(
     query: str,
     video_id: str = None,
     top_k: int = 5
@@ -374,7 +360,7 @@ def search_for_chat(
     """
     채팅용 컨텍스트 검색 (Bi-Encoder + Cross-Encoder)
 
-    LLM 호출 없이 검색 및 리랭킹만 수행합니다.
+    RAG 파이프라인을 통해 검색 및 리랭킹을 수행합니다.
     chatbot 에이전트에서 이 결과를 컨텍스트로 활용합니다.
 
     Args:
@@ -398,50 +384,8 @@ def search_for_chat(
     if not query:
         return []
 
-    # 서비스 인스턴스
-    chroma = get_chroma_service()
-    reranking = get_reranking_service()
-
-    # 1단계: Bi-Encoder로 후보 추출
-    query_embedding = reranking.encode(query)
-
-    # 영상 청크 검색
-    video_results = chroma.search_video_chunks(
-        query_embedding=query_embedding,
-        top_k=10,
-        video_id=video_id
-    )
-
-    # 노션 청크 검색
-    notion_results = chroma.search_notion_chunks(
-        query_embedding=query_embedding,
-        top_k=10
-    )
-
-    # 결과 합치기 (최대 15개)
-    all_candidates = []
-
-    for result in video_results:
-        result["source_type"] = "video"
-        all_candidates.append(result)
-
-    for result in notion_results:
-        result["source_type"] = "notion"
-        all_candidates.append(result)
-
-    all_candidates = all_candidates[:15]
-
-    if not all_candidates:
-        return []
-
-    # 2단계: Cross-Encoder로 리랭킹
-    reranked = reranking.rerank(
-        query=query,
-        documents=all_candidates,
-        top_k=top_k
-    )
-
-    return reranked
+    rag = get_rag()
+    return rag.retrieve(query=query, video_id=video_id, top_k=top_k)
 
 
 # ============================================================
@@ -450,11 +394,11 @@ def search_for_chat(
 
 def get_stats() -> Dict[str, int]:
     """벡터 DB 통계 조회"""
-    chroma = get_chroma_service()
+    chroma = get_vector_store()
     return chroma.get_stats()
 
 
 def reset_db():
     """벡터 DB 초기화"""
-    chroma = get_chroma_service()
+    chroma = get_vector_store()
     chroma.reset()
