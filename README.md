@@ -77,6 +77,18 @@ MindBridge는 YouTube 영상의 내용을 분석하고, 사용자의 Notion 지�
 - **pnpm** (클라이언트 패키지 관리)
 - **uv** (Python 패키지 관리)
 
+### Workspace (VS Code) 사용 방법
+
+팀원 간 동일한 개발 환경을 맞추기 위해 `insightube.code-workspace` 파일을 공유합니다.
+
+```bash
+# repo 루트에서 실행
+code insightube.code-workspace
+```
+
+또는 VS Code에서 `File > Open Workspace from File...`로
+`insightube.code-workspace`를 선택하세요.
+
 ### API Keys 필요
 
 ```bash
