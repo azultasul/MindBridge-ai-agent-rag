@@ -7,8 +7,17 @@ export default function NotionCallbackPage() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    const code = searchParams.get("code");
+    const accessToken = searchParams.get("access_token");
+    const workspaceName = searchParams.get("workspace_name");
+    const workspaceId = searchParams.get("workspace_id");
     const error = searchParams.get("error");
+
+    console.log("[Notion Callback] Received params:", {
+      accessToken: accessToken ? "exists" : "missing",
+      workspaceName,
+      workspaceId,
+      error,
+    });
 
     if (window.opener) {
       if (error) {
@@ -20,16 +29,27 @@ export default function NotionCallbackPage() {
           },
           window.location.origin
         );
-      } else if (code) {
-        // OAuth 성공
+        // 메시지 전달 후 약간의 딜레이를 두고 창 닫기
+        setTimeout(() => window.close(), 100);
+      } else if (accessToken) {
+        // OAuth 성공 - 서버가 이미 token 교환을 완료함
         window.opener.postMessage(
           {
             type: "NOTION_OAUTH_SUCCESS",
-            code: code,
+            accessToken: accessToken,
+            workspaceInfo: {
+              name: workspaceName || "",
+              id: workspaceId || "",
+            },
           },
           window.location.origin
         );
+        // 메시지 전달 후 약간의 딜레이를 두고 창 닫기
+        setTimeout(() => window.close(), 100);
       }
+    } else {
+      // opener가 없으면 (직접 접근) 에러 메시지 표시
+      console.error("This page should be opened in a popup");
     }
   }, [searchParams]);
 

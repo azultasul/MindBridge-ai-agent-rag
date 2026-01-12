@@ -68,7 +68,7 @@ async def notion_callback(code: str | None = None, error: str | None = None):
     Notion 인증 완료 후 authorization code를 받아 access token으로 교환하고,
     프론트엔드 콜백 페이지로 리다이렉트합니다.
     """
-    frontend_callback = f"{settings.FRONTEND_URL}/notion/callback"
+    frontend_callback = f"{settings.FRONTEND_URL}/notion-callback"
 
     if error:
         params = urlencode({"error": error})
@@ -80,11 +80,22 @@ async def notion_callback(code: str | None = None, error: str | None = None):
 
     try:
         token_data = await exchange_code_for_token(code)
+        print(f"[Notion OAuth] Token exchange successful. Response keys: {list(token_data.keys())}")
+
+        # Notion API 응답에서 workspace 정보 추출
+        workspace_name = token_data.get("workspace_name", "")
+        workspace_id = token_data.get("workspace_id", "")
+
+        # 새로운 API 형식도 지원
+        if not workspace_name and "owner" in token_data:
+            workspace = token_data.get("owner", {})
+            if workspace.get("type") == "workspace":
+                workspace_name = workspace.get("workspace", {}).get("name", "")
 
         params = urlencode({
             "access_token": token_data["access_token"],
-            "workspace_name": token_data.get("workspace_name", ""),
-            "workspace_id": token_data.get("workspace_id", ""),
+            "workspace_name": workspace_name,
+            "workspace_id": workspace_id,
         })
         return RedirectResponse(f"{frontend_callback}?{params}")
 

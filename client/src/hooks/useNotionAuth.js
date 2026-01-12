@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import { useNotionStore } from "@/stores/notionStore";
-import { getNotionAuthUrl, exchangeNotionCode } from "@/lib/notionApi";
+import { getNotionAuthUrl } from "@/lib/notionApi";
 
 export function useNotionAuth() {
   const { setConnection, disconnect, setError } = useNotionStore();
@@ -44,30 +44,24 @@ export function useNotionAuth() {
           if (event.origin !== window.location.origin) return;
 
           if (event.data.type === "NOTION_OAUTH_SUCCESS") {
-            const { code } = event.data;
+            // 서버가 이미 token 교환을 완료했으므로 바로 저장
+            const { accessToken, workspaceInfo } = event.data;
 
             try {
-              // 4. authorization code를 access token으로 교환
-              const { accessToken, workspaceInfo } =
-                await exchangeNotionCode(code);
-
-              // 5. Store에 저장
+              // Store에 저장
               setConnection(accessToken, workspaceInfo);
 
               window.removeEventListener("message", handleMessage);
-              popup?.close();
               resolve({ accessToken, workspaceInfo });
             } catch (error) {
               setError(error.message);
               window.removeEventListener("message", handleMessage);
-              popup?.close();
               reject(error);
             }
           } else if (event.data.type === "NOTION_OAUTH_ERROR") {
             const error = new Error(event.data.error || "OAuth failed");
             setError(error.message);
             window.removeEventListener("message", handleMessage);
-            popup?.close();
             reject(error);
           }
         };
