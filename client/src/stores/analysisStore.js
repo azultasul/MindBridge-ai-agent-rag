@@ -47,13 +47,20 @@ export const useAnalysisStore = create((set) => ({
     const state = useAnalysisStore.getState();
     if (!state.metadata) return null;
 
-    // 자막 텍스트 생성
+    // Notion store에서 선택된 페이지 가져오기
+    const { useNotionStore } = require("./notionStore");
+    const notionContext = useNotionStore.getState().getNotionContext();
+
+    // 자막 텍스트 생성 (타임스탬프 링크 포함)
+    const videoId = state.metadata.video_id;
     const transcript = state.transcriptChunks
       ?.map((chunk) => {
         const mins = Math.floor(chunk.start / 60);
         const secs = Math.floor(chunk.start % 60);
         const timestamp = `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-        return `[${timestamp}] ${chunk.text}`;
+        const totalSeconds = Math.floor(chunk.start);
+        const youtubeLink = `https://youtu.be/${videoId}?t=${totalSeconds}`;
+        return `[${timestamp}](${youtubeLink}) ${chunk.text}`;
       })
       .join("\n") || "";
 
@@ -61,11 +68,12 @@ export const useAnalysisStore = create((set) => ({
     const summaryText = state.summary?.one_line_summary || "";
 
     return {
+      video_id: state.metadata.video_id,
       video_title: state.metadata.title,
       video_channel: state.metadata.channel,
       video_summary: summaryText,
       transcript: transcript,
-      related_docs: [],
+      related_docs: notionContext, // Notion 페이지 추가
     };
   },
 }));

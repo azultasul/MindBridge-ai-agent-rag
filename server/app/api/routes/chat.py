@@ -22,6 +22,7 @@ async def chat(request: ChatRequest):
     video_context = None
     if request.video_context:
         video_context = {
+            "video_id": request.video_context.video_id,
             "video_title": request.video_context.video_title,
             "video_channel": request.video_context.video_channel,
             "video_summary": request.video_context.video_summary,

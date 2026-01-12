@@ -7,10 +7,11 @@ import { useNotionStore } from "@/stores/notionStore";
 import { summarizeDialogue, getNotionAuthUrl } from "@/lib/api";
 import ChatInput from "./ChatInput";
 import DatabaseSelectModal from "../notion/DatabaseSelectModal";
+import MessageContent from "./MessageContent";
 
 // 테스트용 더미 데이터
 const TEST_SUMMARY_RESULT = {
-  markdown: `# 대화 요약 (테스트)\n\n## TL;DR\n이것은 노션 저장 기능을 테스트하기 위한 더미 데이터입니다.\n\n## 주요 키워드\n\	este\\\u005C', 노션\', 저장\'
+  markdown: `# 대화 요약 (테스트)\n\n## TL;DR\n이것은 노션 저장 기능을 테스트하기 위한 더미 데이터입니다.\n\n## 주요 키워드\n\'테스트\', \'노션\', \'저장\'
 
 ---\n\n## 주요 주제\n\n### 1. 테스트 모드 설명\n- 테스트 모드를 활성화하면 영상 분석 없이 노션 저장 기능을 테스트할 수 있습니다\n- Ctrl+Shift+T 단축키로 토글할 수 있습니다\n\n### 2. 기능 확인 항목\n- [ ] OAuth 인증 플로우\n- [ ] 데이터베이스 선택\n- [ ] 페이지 생성\n\n---\n\n## 액션 아이템\n- 🔴 테스트 완료 후 테스트 모드 비활성화하기\n`,
   overall_summary: "노션 저장 기능 테스트",
@@ -180,19 +181,12 @@ export default function ChatWindow() {
                   key={idx}
                   className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
                 >
-                  <div
-                    className={`max-w-[80%] rounded-lg px-4 py-2 ${message.role === "user"
-                        ? "bg-blue-600 text-white"
-                        : "bg-slate-100 text-slate-900"
-                    }`}
-                  >
-                    <p className="whitespace-pre-wrap text-sm">{message.content}</p>
-                    {message.role === "assistant" &&
-                      isStreaming &&
-                      idx === messages.length - 1 && (
-                        <span className="ml-1 inline-block h-4 w-1 animate-pulse bg-slate-400" />
-                      )}
-                  </div>
+                  <MessageContent content={message.content} role={message.role} />
+                  {message.role === "assistant" &&
+                    isStreaming &&
+                    idx === messages.length - 1 && (
+                      <span className="ml-1 inline-block h-4 w-1 animate-pulse bg-slate-400" />
+                    )}
                 </div>
               ))}
               <div ref={messagesEndRef} />

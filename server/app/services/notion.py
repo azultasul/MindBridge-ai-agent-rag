@@ -19,12 +19,24 @@ NOTION_API_BASE = "https://api.notion.com/v1"
 
 
 @dataclass
+class ContentBlock:
+    """블록 단위 콘텐츠 (출처 추적용)"""
+    block_id: str
+    section: str | None  # 상위 헤딩 제목
+    type: str  # "heading_1", "paragraph", "bulleted_list_item" 등
+    text: str
+    depth: int  # 들여쓰기 깊이
+    url: str  # block_id 포함된 Notion URL
+
+
+@dataclass
 class NotionPage:
     """Notion 페이지 정보"""
     id: str
     title: str
     url: str
-    content: str
+    content: str  # 전체 텍스트 (벡터 DB용)
+    content_blocks: list[ContentBlock]  # 구조화된 블록 정보 (출처 추적용)
 
 
 def get_auth_url() -> str:
@@ -101,14 +113,21 @@ async def search_pages(
 async def get_blocks_recursive(
     access_token: str,
     block_id: str,
+    page_url: str,
     depth: int = 0,
     max_depth: int = 5,
-) -> list[str]:
-    """재귀적으로 모든 하위 블록을 탐색하여 텍스트 추출"""
+    current_section: str | None = None,
+) -> tuple[list[str], list[ContentBlock]]:
+    """재귀적으로 모든 하위 블록을 탐색하여 텍스트 + 메타데이터 추출
+
+    Returns:
+        (all_text, all_blocks): 텍스트 리스트와 ContentBlock 리스트
+    """
     if depth > max_depth:
-        return []
+        return [], []
 
     all_text = []
+    all_blocks = []
     headers = _get_headers(access_token)
     url = f"{NOTION_API_BASE}/blocks/{block_id}/children"
     params = {"page_size": 100}
@@ -124,8 +143,9 @@ async def get_blocks_recursive(
             blocks = data.get("results", [])
 
             for block in blocks:
-                # 1. 현재 블록의 텍스트 추출
+                # 1. 현재 블록의 정보 추출
                 b_type = block.get("type")
+                b_id = block.get("id", "")
                 text_content = ""
 
                 # 텍스트가 있는 블록 타입들
@@ -135,17 +155,33 @@ async def get_blocks_recursive(
                         rt.get("plain_text", "") for rt in rich_text
                     )
 
-                # 들여쓰기 시각화
+                # 헤딩인 경우 현재 섹션 업데이트
+                if b_type in ["heading_1", "heading_2", "heading_3"] and text_content:
+                    current_section = text_content
+
+                # 들여쓰기 시각화 (기존 content용)
                 indent = "  " * depth
                 if text_content:
                     all_text.append(f"{indent}- {text_content}")
 
+                    # 블록 메타데이터 추가 (출처 추적용)
+                    block_url = f"{page_url}#{b_id.replace('-', '')}"
+                    all_blocks.append(ContentBlock(
+                        block_id=b_id,
+                        section=current_section,
+                        type=b_type,
+                        text=text_content,
+                        depth=depth,
+                        url=block_url,
+                    ))
+
                 # 2. 하위 블록이 있으면 재귀 호출
                 if block.get("has_children", False):
-                    child_texts = await get_blocks_recursive(
-                        access_token, block["id"], depth + 1, max_depth
+                    child_texts, child_blocks = await get_blocks_recursive(
+                        access_token, block["id"], page_url, depth + 1, max_depth, current_section
                     )
                     all_text.extend(child_texts)
+                    all_blocks.extend(child_blocks)
 
             # 3. Pagination 처리
             if data.get("has_more"):
@@ -153,7 +189,7 @@ async def get_blocks_recursive(
             else:
                 break
 
-    return all_text
+    return all_text, all_blocks
 
 
 def extract_page_title(page: dict) -> str:
@@ -174,8 +210,10 @@ async def get_page_with_content(
     title = extract_page_title(page)
     url = page.get("url", "")
 
-    # 본문 내용 추출
-    content_list = await get_blocks_recursive(access_token, page_id)
+    # 본문 내용 + 블록 메타데이터 추출
+    content_list, content_blocks = await get_blocks_recursive(
+        access_token, page_id, url
+    )
     content = "\n".join(content_list)
 
     return NotionPage(
@@ -183,7 +221,36 @@ async def get_page_with_content(
         title=title,
         url=url,
         content=content,
+        content_blocks=content_blocks,
     )
+
+
+async def fetch_pages_metadata_only(
+    access_token: str,
+    query: str = "",
+    page_size: int = 50,
+) -> list[NotionPage]:
+    """페이지 메타데이터만 가져오기 (content 제외 - 빠름)"""
+    pages = await search_pages(access_token, query, page_size)
+
+    results = []
+    for page in pages:
+        page_id = page["id"]
+        title = extract_page_title(page)
+        url = page.get("url", "")
+
+        # content는 빈 문자열로 설정 (나중에 필요할 때만 가져옴)
+        results.append(
+            NotionPage(
+                id=page_id,
+                title=title,
+                url=url,
+                content="",
+                content_blocks=[],
+            )
+        )
+
+    return results
 
 
 async def fetch_pages_with_content(
@@ -200,6 +267,28 @@ async def fetch_pages_with_content(
         results.append(notion_page)
 
     return results
+
+
+async def fetch_page_content_by_id(
+    access_token: str,
+    page_id: str,
+) -> NotionPage:
+    """특정 페이지의 content만 가져오기"""
+    # 페이지 정보 먼저 가져오기
+    headers = _get_headers(access_token)
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{NOTION_API_BASE}/pages/{page_id}",
+            headers=headers,
+        )
+
+        if response.status_code != 200:
+            raise Exception(f"Failed to fetch page: {response.text}")
+
+        page = response.json()
+
+    # content까지 포함하여 반환
+    return await get_page_with_content(access_token, page)
 
 
 def extract_snippet(content: str, keyword: str, context_chars: int = 50) -> str:

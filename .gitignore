@@ -99,3 +99,4 @@ $RECYCLE.BIN/
 *.local.md
 
 chroma_data/
+chroma_db/

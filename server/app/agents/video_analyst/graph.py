@@ -196,6 +196,38 @@ def detect_key_moments_node(state: VideoAnalystState) -> VideoAnalystState:
         }
 
 
+def store_vectors_node(state: VideoAnalystState) -> VideoAnalystState:
+    """자막을 벡터 DB에 저장합니다 (선택적 기능)."""
+    if state.get("error"):
+        return state
+
+    try:
+        from app.services.vector_store import TranscriptVectorStore
+
+        vector_store = TranscriptVectorStore()
+
+        # 자막 세그먼트 가져오기
+        segments = get_transcript(state["video_id"])
+
+        # 메타데이터
+        metadata = state["metadata"]
+
+        # 벡터화 및 저장
+        count = vector_store.add_video_transcript(
+            video_id=state["video_id"],
+            segments=segments,
+            metadata=metadata,
+        )
+
+        print(f"[Vector Store] {count}개 청크 저장 완료")
+
+    except Exception as e:
+        # 벡터 저장 실패해도 계속 진행 (선택적 기능)
+        print(f"[Vector Store] 저장 실패 (무시): {e}")
+
+    return state
+
+
 def should_continue(state: VideoAnalystState) -> str:
     """에러 발생 시 종료, 아니면 계속 진행."""
     if state.get("error"):
@@ -214,6 +246,7 @@ def build_graph():
     workflow.add_node("analyze_content", analyze_content)
     workflow.add_node("extract_concepts", extract_concepts_node)
     workflow.add_node("detect_key_moments", detect_key_moments_node)
+    workflow.add_node("store_vectors", store_vectors_node)
 
     # 엣지 설정
     workflow.set_entry_point("validate_url")
@@ -243,7 +276,8 @@ def build_graph():
     )
 
     workflow.add_edge("extract_concepts", "detect_key_moments")
-    workflow.add_edge("detect_key_moments", END)
+    workflow.add_edge("detect_key_moments", "store_vectors")
+    workflow.add_edge("store_vectors", END)
 
     return workflow.compile()
 
