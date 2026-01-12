@@ -157,53 +157,29 @@ def get_transcript(video_id: str) -> list[TranscriptSegment]:
         # yt-dlp 기본 인자 (쿠키 포함)
         base_args = _get_yt_dlp_base_args()
 
-        # 최대 2번 재시도 (429 에러 대응)
-        max_retries = 2
-        last_error = None
+        # yt-dlp로 자막 다운로드 시도 (1회만, 실패 시 바로 Whisper)
+        try:
+            result = subprocess.run(
+                base_args + [
+                    "--write-subs",       # 수동 자막
+                    "--write-auto-subs",  # 자동생성 자막
+                    "--sub-langs", "ko,en,ko.*,en.*",  # 한국어/영어 모든 변형
+                    "--sub-format", "json3",
+                    "--skip-download",
+                    "-o", str(output_path / video_id),
+                    f"https://www.youtube.com/watch?v={video_id}",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            print(f"  [자막] yt-dlp 완료: {time.time() - start_time:.1f}초")
+            downloaded_files = list(Path(tmpdir).glob("*"))
+            print(f"  [자막] 다운로드된 파일: {[f.name for f in downloaded_files]}")
 
-        for attempt in range(max_retries + 1):
-            try:
-                if attempt > 0:
-                    wait_time = 3 * attempt  # 3초, 6초 대기
-                    print(f"  [자막] {wait_time}초 대기 후 재시도 ({attempt + 1}/{max_retries + 1})...")
-                    time.sleep(wait_time)
-
-                # yt-dlp로 자막 다운로드 (JSON3 형식)
-                result = subprocess.run(
-                    base_args + [
-                        "--write-subs",       # 수동 자막
-                        "--write-auto-subs",  # 자동생성 자막
-                        "--sub-langs", "ko,en,ko.*,en.*",  # 한국어/영어 모든 변형
-                        "--sub-format", "json3",
-                        "--skip-download",
-                        "-o", str(output_path / video_id),
-                        f"https://www.youtube.com/watch?v={video_id}",
-                    ],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                )
-                print(f"  [자막] yt-dlp 완료: {time.time() - start_time:.1f}초")
-                # 다운로드된 파일 확인
-                downloaded_files = list(Path(tmpdir).glob("*"))
-                print(f"  [자막] 다운로드된 파일: {[f.name for f in downloaded_files]}")
-                break  # 성공 시 루프 탈출
-
-            except subprocess.CalledProcessError as e:
-                last_error = e
-                error_msg = e.stderr[:500] if e.stderr else 'no error message'
-                print(f"  [자막] yt-dlp 시도 {attempt + 1} 실패: {error_msg}")
-
-                # 429가 아니면 바로 Whisper로 폴백
-                if "429" not in str(e.stderr):
-                    break
-
-        else:
-            # 모든 재시도 실패 시 Whisper 폴백
-            print(f"  [자막] Whisper 폴백...")
-            return get_transcript_via_whisper(video_id)
-
-        if last_error and "429" in str(last_error.stderr):
+        except subprocess.CalledProcessError as e:
+            error_msg = e.stderr[:200] if e.stderr else 'no error message'
+            print(f"  [자막] yt-dlp 실패: {error_msg}")
             print(f"  [자막] Whisper 폴백...")
             return get_transcript_via_whisper(video_id)
 
@@ -287,18 +263,10 @@ def get_transcript_via_whisper(video_id: str) -> list[TranscriptSegment]:
             subprocess.run(
                 base_args + [
                     "-x",
-<<<<<<< Updated upstream
-                    "--audio-format",
-                    "mp3",
-                    "-o",
-                    str(audio_path),
-                    "--js-runtimes", "node",  # Use Node.js for JavaScript extraction
-=======
                     "--audio-format", "mp3",
                     "--audio-quality", "9",  # 최저 품질 (음성 인식에는 충분)
                     "--postprocessor-args", "ffmpeg:-ac 1 -ar 16000",  # 모노, 16kHz (Whisper 최적)
                     "-o", str(audio_path),
->>>>>>> Stashed changes
                     f"https://www.youtube.com/watch?v={video_id}",
                 ],
                 check=True,
