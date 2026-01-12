@@ -202,9 +202,9 @@ def store_vectors_node(state: VideoAnalystState) -> VideoAnalystState:
         return state
 
     try:
-        from app.services.vector_store import TranscriptVectorStore
+        from app.services.vector_store import VectorStore
 
-        vector_store = TranscriptVectorStore()
+        vector_store = VectorStore()
 
         # 자막 세그먼트 가져오기
         segments = get_transcript(state["video_id"])

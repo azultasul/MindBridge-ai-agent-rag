@@ -1,17 +1,17 @@
 """벡터 DB 테스트 스크립트."""
 
 import sys
-from app.services.vector_store import TranscriptVectorStore
+from app.services.vector_store import VectorStore
 
 def test_vector_db():
     """벡터 DB 상태를 확인합니다."""
     print("[1] Initializing vector store...")
-    store = TranscriptVectorStore()
+    store = VectorStore()
 
     print("\n[2] Checking stored data...")
     try:
         # 전체 컬렉션 데이터 확인
-        collection = store.chroma._collection
+        collection = store.video_collection
         count = collection.count()
         print(f"   - Total documents in DB: {count}")
 

@@ -150,6 +150,7 @@ def get_transcript_via_whisper(video_id: str) -> list[TranscriptSegment]:
                     "mp3",
                     "-o",
                     str(audio_path),
+                    "--js-runtimes", "node",  # Use Node.js for JavaScript extraction
                     f"https://www.youtube.com/watch?v={video_id}",
                 ],
                 check=True,
@@ -204,6 +205,7 @@ def get_video_metadata(video_id: str) -> VideoMetadata:
                 "yt-dlp",
                 "-j",  # JSON 출력
                 "--no-download",
+                "--js-runtimes", "node",  # Use Node.js for JavaScript extraction
                 f"https://www.youtube.com/watch?v={video_id}",
             ],
             check=True,

@@ -1,18 +1,32 @@
-"""YouTube 자막 벡터 DB 관리 서비스.
+"""VectorStore - 벡터 데이터베이스 관리.
 
-Chroma를 사용하여 YouTube 자막을 벡터화하고 의미론적 검색을 수행합니다.
+ChromaDB 기반 벡터 저장소
+- video_chunks: 영상 자막 청크
+- notion_chunks: 노션 문서 청크
+
+임베딩 모델: sentence-transformers/all-MiniLM-L6-v2 (384차원)
 """
 
-from langchain_chroma import Chroma
-from langchain_openai import OpenAIEmbeddings
+from typing import List, Dict, Any, Optional
 
-from app.core.config import settings
+import chromadb
+from chromadb.config import Settings
+from sentence_transformers import SentenceTransformer
+
+from app.services.youtube import chunk_for_vector_db, format_timestamp
 
 
-class TranscriptVectorStore:
-    """YouTube 자막 벡터 DB 관리 (싱글톤 패턴)."""
+class VectorStore:
+    """벡터 저장소 (ChromaDB 기반, 싱글톤)."""
 
     _instance = None
+
+    # 컬렉션 이름
+    COLLECTION_VIDEO_CHUNKS = "video_chunks"
+    COLLECTION_NOTION_CHUNKS = "notion_chunks"
+
+    # 임베딩 모델
+    EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
     def __new__(cls):
         """싱글톤 인스턴스 생성."""
@@ -22,24 +36,135 @@ class TranscriptVectorStore:
         return cls._instance
 
     def __init__(self):
-        """벡터 스토어 초기화."""
+        """ChromaDB 인메모리 클라이언트 및 임베딩 모델 초기화."""
         if self._initialized:
             return
 
-        # OpenAI 임베딩 모델 (text-embedding-3-small)
-        self.embeddings = OpenAIEmbeddings(
-            model="text-embedding-3-small",
-            api_key=settings.OPENAI_API_KEY,
-        )
+        self.client = chromadb.Client(Settings(
+            anonymized_telemetry=False,
+            allow_reset=True,
+        ))
 
-        # Chroma 벡터 스토어
-        self.chroma = Chroma(
-            collection_name="youtube_transcripts",
-            embedding_function=self.embeddings,
-            persist_directory="./chroma_db",  # 로컬 영속성
-        )
+        self._video_collection = None
+        self._notion_collection = None
+        self._embedding_model = None
 
         self._initialized = True
+
+    @property
+    def embedding_model(self):
+        """임베딩 모델 (지연 초기화)."""
+        if self._embedding_model is None:
+            self._embedding_model = SentenceTransformer(self.EMBEDDING_MODEL)
+        return self._embedding_model
+
+    # ============================================================
+    # 임베딩 메서드
+    # ============================================================
+
+    def embed(self, text: str) -> List[float]:
+        """단일 텍스트를 임베딩 벡터로 변환."""
+        embedding = self.embedding_model.encode(text, convert_to_numpy=True)
+        return embedding.tolist()
+
+    def embed_batch(self, texts: List[str]) -> List[List[float]]:
+        """여러 텍스트를 배치로 임베딩 벡터로 변환."""
+        if not texts:
+            return []
+        embeddings = self.embedding_model.encode(texts, convert_to_numpy=True)
+        return embeddings.tolist()
+
+    @property
+    def video_collection(self):
+        """영상 청크 컬렉션 (지연 초기화)."""
+        if self._video_collection is None:
+            self._video_collection = self.client.get_or_create_collection(
+                name=self.COLLECTION_VIDEO_CHUNKS,
+                metadata={"hnsw:space": "cosine"},
+            )
+        return self._video_collection
+
+    @property
+    def notion_collection(self):
+        """노션 청크 컬렉션 (지연 초기화)."""
+        if self._notion_collection is None:
+            self._notion_collection = self.client.get_or_create_collection(
+                name=self.COLLECTION_NOTION_CHUNKS,
+                metadata={"hnsw:space": "cosine"},
+            )
+        return self._notion_collection
+
+    # ============================================================
+    # 영상 청크 저장/검색
+    # ============================================================
+
+    def add_video_chunks(
+        self,
+        video_id: str,
+        video_title: str,
+        keywords: List[str],
+        chunks: List[Dict[str, Any]],
+        video_channel: str = "",
+    ) -> int:
+        """영상 자막 청크를 벡터 DB에 저장 (내부에서 임베딩 생성)."""
+        if not chunks:
+            return 0
+
+        ids = []
+        documents = []
+        metadatas = []
+
+        keywords_str = ", ".join(keywords) if keywords else ""
+
+        for i, chunk in enumerate(chunks):
+            if "metadata" in chunk:
+                metadata = chunk.get("metadata", {}).copy()
+                text = chunk.get("text", "")
+            else:
+                metadata = {
+                    "video_id": video_id,
+                    "video_title": video_title,
+                    "video_channel": video_channel,
+                    "keywords": keywords_str,
+                    "chunk_index": i,
+                    "start": chunk.get("start", 0),
+                    "end": chunk.get("end", 0),
+                    "type": "video_chunk",
+                }
+                text = chunk.get("text", "")
+
+            metadata.setdefault("video_id", video_id)
+            metadata.setdefault("video_title", video_title)
+            metadata.setdefault("video_channel", video_channel)
+            metadata.setdefault("keywords", keywords_str)
+            metadata.setdefault("chunk_index", i)
+            metadata.setdefault("type", "video_chunk")
+
+            start_time = metadata.get("start", 0)
+            if "formatted_timestamp" not in metadata:
+                metadata["formatted_timestamp"] = format_timestamp(start_time)
+            if "timestamp_link" not in metadata:
+                metadata["timestamp_link"] = f"https://youtu.be/{video_id}?t={int(start_time)}"
+
+            chunk_id = metadata.get("segment_id") or f"video_{video_id}_chunk_{i}"
+
+            ids.append(chunk_id)
+            documents.append(text)
+            metadatas.append(metadata)
+
+        embeddings = self.embed_batch(documents)
+
+        if not embeddings:
+            return 0
+
+        self.video_collection.add(
+            ids=ids,
+            embeddings=embeddings,
+            documents=documents,
+            metadatas=metadatas,
+        )
+
+        return len(ids)
 
     def add_video_transcript(
         self,
@@ -47,103 +172,265 @@ class TranscriptVectorStore:
         segments: list,
         metadata: dict,
     ) -> int:
-        """자막을 벡터화하여 저장합니다.
-
-        Args:
-            video_id: YouTube 영상 ID
-            segments: 자막 청크 리스트 (chunk_for_vector_db 결과)
-            metadata: 영상 메타데이터 (title, channel 등)
-
-        Returns:
-            저장된 청크 개수
-        """
-        from app.services.youtube import chunk_for_vector_db
-
-        # 기존 데이터 삭제 (중복 방지)
-        self.delete_video(video_id)
-
-        # 자막 청킹
+        """자막 세그먼트를 청킹해 벡터 DB에 저장 (타임스탬프 포함)."""
         chunks = chunk_for_vector_db(segments, video_id, metadata)
-
         if not chunks:
             return 0
 
-        # 벡터화 및 저장
-        texts = [c["text"] for c in chunks]
-        metadatas = [c["metadata"] for c in chunks]
-        ids = [c["metadata"]["segment_id"] for c in chunks]
+        self.delete_video(video_id)
 
-        self.chroma.add_texts(
-            texts=texts,
-            metadatas=metadatas,
-            ids=ids,
+        return self.add_video_chunks(
+            video_id=video_id,
+            video_title=metadata.get("title", ""),
+            video_channel=metadata.get("channel", ""),
+            keywords=[],
+            chunks=chunks,
         )
 
-        return len(chunks)
+    def search_video_chunks(
+        self,
+        query: str,
+        top_k: int = 10,
+        video_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """영상 청크에서 유사한 벡터 검색 (내부에서 쿼리 임베딩 생성)."""
+        if not query:
+            return []
+
+        query_embedding = self.embed(query)
+
+        where_filter = None
+        if video_id:
+            where_filter = {"video_id": video_id}
+
+        results = self.video_collection.query(
+            query_embeddings=[query_embedding],
+            n_results=top_k,
+            where=where_filter,
+            include=["documents", "metadatas", "distances"],
+        )
+
+        return self._format_results(results)
 
     def search_by_query(
         self,
         query: str,
-        video_id: str | None = None,
+        video_id: Optional[str] = None,
         top_k: int = 5,
-    ) -> list[dict]:
-        """사용자 질문과 관련된 자막 세그먼트를 검색합니다.
-
-        Args:
-            query: 사용자 질문
-            video_id: 특정 영상으로 필터링 (None이면 전체 검색)
-            top_k: 반환할 결과 개수
-
-        Returns:
-            검색 결과 리스트 (텍스트, 타임스탬프, 링크 포함)
-        """
-        # 필터 설정
-        filter_dict = {"video_id": video_id} if video_id else None
-
-        # 의미론적 검색 (유사도 점수 포함)
-        results = self.chroma.similarity_search_with_score(
+    ) -> List[Dict[str, Any]]:
+        """사용자 질문과 관련된 자막 세그먼트를 검색합니다 (타임스탬프 포함)."""
+        results = self.search_video_chunks(
             query=query,
-            k=top_k,
-            filter=filter_dict,
+            top_k=top_k,
+            video_id=video_id,
         )
 
-        # 결과 포맷팅
         formatted_results = []
-        for doc, score in results:
+        for item in results:
+            metadata = item.get("metadata", {})
+            start_time = metadata.get("start", 0.0)
             formatted_results.append({
-                "text": doc.page_content,
-                "score": float(score),
-                "timestamp": doc.metadata.get("formatted_timestamp", "00:00"),
-                "timestamp_link": doc.metadata.get("timestamp_link", ""),
-                "start": doc.metadata.get("start", 0.0),
-                "video_title": doc.metadata.get("video_title", ""),
-                "video_channel": doc.metadata.get("video_channel", ""),
+                "text": item.get("document", ""),
+                "score": float(item.get("score", 0)),
+                "timestamp": metadata.get("formatted_timestamp", format_timestamp(start_time)),
+                "timestamp_link": metadata.get("timestamp_link", f"https://youtu.be/{metadata.get('video_id', '')}?t={int(start_time)}"),
+                "start": start_time,
+                "video_title": metadata.get("video_title", ""),
+                "video_channel": metadata.get("video_channel", ""),
             })
 
         return formatted_results
 
-    def delete_video(self, video_id: str):
-        """특정 영상의 모든 벡터 데이터를 삭제합니다.
+    # ============================================================
+    # 노션 청크 저장/검색
+    # ============================================================
 
-        Args:
-            video_id: YouTube 영상 ID
-        """
-        try:
-            self.chroma.delete(where={"video_id": video_id})
-        except Exception:
-            # 데이터가 없어도 무시
-            pass
+    def add_notion_chunks(
+        self,
+        ndoc_id: str,
+        ndoc_title: str,
+        url: str,
+        chunks: List[str],
+    ) -> int:
+        """노션 문서 청크를 벡터 DB에 저장 (내부에서 임베딩 생성)."""
+        if not chunks:
+            return 0
 
-    def clear_all(self):
-        """모든 벡터 데이터를 삭제합니다 (테스트용)."""
-        try:
-            # Collection 전체 삭제
-            self.chroma._client.delete_collection("youtube_transcripts")
-            # 재생성
-            self.chroma = Chroma(
-                collection_name="youtube_transcripts",
-                embedding_function=self.embeddings,
-                persist_directory="./chroma_db",
-            )
-        except Exception:
-            pass
+        ids = []
+        documents = []
+        metadatas = []
+
+        for i, chunk_text in enumerate(chunks):
+            chunk_id = f"notion_{ndoc_id.replace('-', '')[:8]}_chunk_{i}"
+            ids.append(chunk_id)
+            documents.append(chunk_text)
+            metadatas.append({
+                "ndoc_id": ndoc_id,
+                "ndoc_title": ndoc_title,
+                "url": url,
+                "chunk_index": i,
+                "type": "notion_chunk",
+            })
+
+        embeddings = self.embed_batch(documents)
+
+        if not embeddings:
+            return 0
+
+        self.notion_collection.add(
+            ids=ids,
+            embeddings=embeddings,
+            documents=documents,
+            metadatas=metadatas,
+        )
+
+        return len(ids)
+
+    def search_notion_chunks(
+        self,
+        query: str,
+        top_k: int = 10,
+        ndoc_id: Optional[str | List[str]] = None,
+    ) -> List[Dict[str, Any]]:
+        """노션 청크에서 유사한 벡터 검색 (내부에서 쿼리 임베딩 생성)."""
+        if not query:
+            return []
+
+        query_embedding = self.embed(query)
+
+        where_filter = None
+        if ndoc_id:
+            if isinstance(ndoc_id, list):
+                where_filter = {"ndoc_id": {"$in": ndoc_id}}
+            else:
+                where_filter = {"ndoc_id": ndoc_id}
+
+        results = self.notion_collection.query(
+            query_embeddings=[query_embedding],
+            n_results=top_k,
+            where=where_filter,
+            include=["documents", "metadatas", "distances"],
+        )
+
+        return self._format_results(results)
+
+    def search_notion_by_keyword_filter(
+        self,
+        query: str,
+        keywords: List[str],
+        top_k: int = 10,
+    ) -> List[Dict[str, Any]]:
+        """키워드 기반 필터링 후 노션 청크 검색 (내부에서 쿼리 임베딩 생성)."""
+        query_embedding = self.embed(query)
+
+        results = self.notion_collection.query(
+            query_embeddings=[query_embedding],
+            n_results=top_k * 3,
+            include=["documents", "metadatas", "distances"],
+        )
+
+        formatted = self._format_results(results)
+
+        if keywords:
+            filtered = []
+            for item in formatted:
+                doc_text = item.get("document", "").lower()
+                for keyword in keywords:
+                    if keyword.lower() in doc_text:
+                        filtered.append(item)
+                        break
+
+            if filtered:
+                return filtered[:top_k]
+
+        return formatted[:top_k]
+
+    # ============================================================
+    # 유틸리티
+    # ============================================================
+
+    def _format_results(self, results: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """ChromaDB 검색 결과를 통일된 형식으로 변환."""
+        formatted = []
+
+        if not results or not results.get("ids") or not results["ids"][0]:
+            return formatted
+
+        ids = results["ids"][0]
+        distances = results.get("distances", [[]])[0]
+        documents = results.get("documents", [[]])[0]
+        metadatas = results.get("metadatas", [[]])[0]
+
+        for i, id_ in enumerate(ids):
+            distance = distances[i] if i < len(distances) else 0
+            score = 1 - distance
+
+            formatted.append({
+                "id": id_,
+                "score": score,
+                "document": documents[i] if i < len(documents) else "",
+                "metadata": metadatas[i] if i < len(metadatas) else {},
+            })
+
+        return formatted
+
+    def get_all_notion_docs(self) -> List[Dict[str, Any]]:
+        """모든 노션 문서의 메타데이터 조회 (중복 제거)."""
+        results = self.notion_collection.get(
+            include=["metadatas"],
+        )
+
+        if not results or not results.get("ids"):
+            return []
+
+        docs_map = {}
+        for metadata in results.get("metadatas", []):
+            ndoc_id = metadata.get("ndoc_id")
+            if ndoc_id and ndoc_id not in docs_map:
+                docs_map[ndoc_id] = {
+                    "ndoc_id": ndoc_id,
+                    "ndoc_title": metadata.get("ndoc_title", ""),
+                    "url": metadata.get("url", ""),
+                }
+
+        return list(docs_map.values())
+
+    def delete_video(self, video_id: str) -> bool:
+        """특정 영상의 모든 청크 삭제."""
+        results = self.video_collection.get(
+            where={"video_id": video_id},
+            include=[],
+        )
+
+        if results and results.get("ids"):
+            self.video_collection.delete(ids=results["ids"])
+
+        return True
+
+    def delete_notion_doc(self, ndoc_id: str) -> bool:
+        """특정 노션 문서의 모든 청크 삭제."""
+        results = self.notion_collection.get(
+            where={"ndoc_id": ndoc_id},
+            include=[],
+        )
+
+        if results and results.get("ids"):
+            self.notion_collection.delete(ids=results["ids"])
+
+        return True
+
+    def get_stats(self) -> Dict[str, int]:
+        """컬렉션 통계 조회."""
+        return {
+            "video_chunks_count": self.video_collection.count(),
+            "notion_chunks_count": self.notion_collection.count(),
+        }
+
+    def reset(self):
+        """모든 데이터 초기화."""
+        self.client.reset()
+        self._video_collection = None
+        self._notion_collection = None
+
+
+TranscriptVectorStore = VectorStore
