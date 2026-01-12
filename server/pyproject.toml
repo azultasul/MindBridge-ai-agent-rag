@@ -23,8 +23,8 @@ dependencies = [
   "langchain-community==0.4.1",
   # YouTube (yt-dlp only)
   "yt-dlp[default]>=2024.0.0",
-  # Local Whisper (STT fallback)
-  "faster-whisper>=1.0.0",
+  # Local Whisper (STT fallback) - whisper.cpp 기반
+  "pywhispercpp>=1.4.0",
   # Vector DB (RAG)
   "langchain-chroma>=0.1.0",
   "chromadb>=1.4.0",

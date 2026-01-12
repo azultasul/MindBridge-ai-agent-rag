@@ -16,10 +16,15 @@ from app.core.config import settings
 # Whisper 모델 캐싱 (한 번 로드 후 재사용)
 @lru_cache(maxsize=1)
 def _get_whisper_model():
-    """Whisper 모델을 로드하고 캐싱합니다."""
-    from faster_whisper import WhisperModel
+    """Whisper 모델을 로드하고 캐싱합니다 (whisper.cpp 기반)."""
+    from pywhispercpp.model import Model
     print("  [Whisper] 모델 로딩 중 (최초 1회)...")
-    model = WhisperModel("tiny", device="cpu", compute_type="int8")
+    model = Model(
+        'tiny-q5_1',               # 양자화 모델 (31MB)
+        n_threads=4,               # CPU 스레드 수
+        print_realtime=False,
+        print_progress=False,
+    )
     print("  [Whisper] 모델 로딩 완료")
     return model
 
@@ -237,7 +242,7 @@ def get_transcript(video_id: str) -> list[TranscriptSegment]:
 
 
 def get_transcript_via_whisper(video_id: str) -> list[TranscriptSegment]:
-    """로컬 Whisper (faster-whisper)를 사용하여 자막을 생성합니다.
+    """로컬 Whisper (whisper.cpp)를 사용하여 자막을 생성합니다.
 
     Args:
         video_id: YouTube 영상 ID
@@ -263,8 +268,7 @@ def get_transcript_via_whisper(video_id: str) -> list[TranscriptSegment]:
             subprocess.run(
                 base_args + [
                     "-x",
-                    "--audio-format", "mp3",
-                    "--audio-quality", "9",  # 최저 품질 (음성 인식에는 충분)
+                    "--audio-format", "wav",  # WAV 형식 (pywhispercpp 호환)
                     "--postprocessor-args", "ffmpeg:-ac 1 -ar 16000",  # 모노, 16kHz (Whisper 최적)
                     "-o", str(audio_path),
                     f"https://www.youtube.com/watch?v={video_id}",
@@ -283,27 +287,28 @@ def get_transcript_via_whisper(video_id: str) -> list[TranscriptSegment]:
 
         actual_audio_path = audio_files[0]
 
-        # faster-whisper로 STT (캐싱된 모델 사용)
+        # whisper.cpp로 STT (캐싱된 모델 사용)
         stt_start = time.time()
-        print(f"  [Whisper] 음성인식 중 (tiny 모델, 캐싱됨)...")
+        print(f"  [Whisper] 음성인식 중 (tiny-q5_1 모델, 캐싱됨)...")
         try:
             model = _get_whisper_model()
-            result_segments, _ = model.transcribe(
+            result_segments = model.transcribe(
                 str(actual_audio_path),
                 language="ko",
-                vad_filter=True,  # 음성 구간만 처리
-                beam_size=1,      # 빠른 디코딩
             )
         except Exception as e:
             raise ValueError(f"Whisper STT 실패: {e}")
 
         segments = []
         for segment in result_segments:
+            # pywhispercpp는 타임스탬프를 밀리초 단위로 반환
+            start_sec = segment.t0 / 1000.0
+            end_sec = segment.t1 / 1000.0
             segments.append(
                 TranscriptSegment(
                     text=segment.text.strip(),
-                    start=segment.start,
-                    duration=segment.end - segment.start,
+                    start=start_sec,
+                    duration=end_sec - start_sec,
                 )
             )
 
