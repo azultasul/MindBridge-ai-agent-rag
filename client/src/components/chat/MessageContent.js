@@ -3,7 +3,10 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
+import {
+  oneDark,
+  oneLight,
+} from "react-syntax-highlighter/dist/esm/styles/prism";
 import { useAnalysisStore } from "@/stores/analysisStore";
 
 /**
@@ -75,151 +78,149 @@ export default function MessageContent({ content, role = "assistant" }) {
   if (!content) return null;
 
   return (
-    <div className="text-sm prose prose-slate max-w-none">
+    <div className="text-sm prose prose-slate prose-p:text-slate-900 prose-li:text-slate-900 prose-strong:text-slate-900 max-w-none text-slate-900">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-        // 링크 스타일 (YouTube 타임스탬프 링크는 임베드 영상으로 이동)
-        a: ({ node, children, href, ...props }) => (
-          <a
-            {...props}
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => handleLinkClick(e, href)}
-            className={
-              role === "user"
-                ? "text-white underline hover:text-gray-200 font-semibold"
-                : "text-blue-600 underline hover:text-blue-800"
+          // 링크 스타일 (YouTube 타임스탬프 링크는 임베드 영상으로 이동)
+          a: ({ node, children, href, ...props }) => (
+            <a
+              {...props}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => handleLinkClick(e, href)}
+              className={
+                role === "user"
+                  ? "text-white underline hover:text-gray-200 font-semibold"
+                  : "text-blue-600 underline hover:text-blue-800"
+              }
+            >
+              {children}
+            </a>
+          ),
+          // 코드 블록 스타일 (syntax highlighting 포함)
+          code: ({ node, inline, className, children, ...props }) => {
+            // 인라인 코드
+            if (inline) {
+              return (
+                <code
+                  className={
+                    role === "user"
+                      ? "bg-blue-700 text-white px-1.5 py-0.5 rounded text-xs font-mono"
+                      : "bg-slate-200 text-slate-800 px-1.5 py-0.5 rounded text-xs font-mono"
+                  }
+                  {...props}
+                >
+                  {children}
+                </code>
+              );
             }
-          >
-            {children}
-          </a>
-        ),
-        // 코드 블록 스타일 (syntax highlighting 포함)
-        code: ({ node, inline, className, children, ...props }) => {
-          // 인라인 코드
-          if (inline) {
+
+            // 코드 블록 (```로 감싼 부분)
+            const match = /language-(\w+)/.exec(className || "");
+            const language = match ? match[1] : "text";
+
             return (
-              <code
-                className={
-                  role === "user"
-                    ? "bg-blue-700 text-white px-1.5 py-0.5 rounded text-xs font-mono"
-                    : "bg-slate-200 text-slate-800 px-1.5 py-0.5 rounded text-xs font-mono"
-                }
+              <SyntaxHighlighter
+                style={role === "user" ? oneDark : oneLight}
+                language={language}
+                PreTag="div"
+                customStyle={{
+                  margin: "0.5rem 0",
+                  borderRadius: "0.375rem",
+                  fontSize: "0.75rem",
+                }}
                 {...props}
               >
-                {children}
-              </code>
+                {String(children).replace(/\n$/, "")}
+              </SyntaxHighlighter>
             );
-          }
-
-          // 코드 블록 (```로 감싼 부분)
-          const match = /language-(\w+)/.exec(className || "");
-          const language = match ? match[1] : "text";
-
-          return (
-            <SyntaxHighlighter
-              style={role === "user" ? oneDark : oneLight}
-              language={language}
-              PreTag="div"
-              customStyle={{
-                margin: "0.5rem 0",
-                borderRadius: "0.375rem",
-                fontSize: "0.75rem",
-              }}
-              {...props}
-            >
-              {String(children).replace(/\n$/, "")}
-            </SyntaxHighlighter>
-          );
-        },
-        // 목록 스타일
-        ul: ({ node, children, ...props }) => (
-          <ul className="list-disc ml-4 my-2 space-y-1" {...props}>
-            {children}
-          </ul>
-        ),
-        ol: ({ node, children, ...props }) => (
-          <ol className="list-decimal ml-4 my-2 space-y-1" {...props}>
-            {children}
-          </ol>
-        ),
-        li: ({ node, children, ...props }) => (
-          <li className="text-sm" {...props}>
-            {children}
-          </li>
-        ),
-        // 헤딩 스타일
-        h1: ({ node, children, ...props }) => (
-          <h1 className="text-lg font-bold mt-4 mb-2" {...props}>
-            {children}
-          </h1>
-        ),
-        h2: ({ node, children, ...props }) => (
-          <h2 className="text-base font-bold mt-3 mb-2" {...props}>
-            {children}
-          </h2>
-        ),
-        h3: ({ node, children, ...props }) => (
-          <h3 className="text-sm font-bold mt-2 mb-1" {...props}>
-            {children}
-          </h3>
-        ),
-        // 단락 스타일
-        p: ({ node, children, ...props }) => (
-          <p className="mb-2 last:mb-0" {...props}>
-            {children}
-          </p>
-        ),
-        // 인용구 스타일
-        blockquote: ({ node, children, ...props }) => (
-          <blockquote
-            className={`border-l-4 ${
-              role === "user" ? "border-blue-300" : "border-slate-300"
-            } pl-4 my-2 italic`}
-            {...props}
-          >
-            {children}
-          </blockquote>
-        ),
-        // 테이블 스타일
-        table: ({ node, children, ...props }) => (
-          <div className="overflow-x-auto my-2">
-            <table
-              className="min-w-full divide-y divide-slate-200 text-xs"
+          },
+          // 목록 스타일
+          ul: ({ node, children, ...props }) => (
+            <ul className="list-disc ml-4 my-2 space-y-1" {...props}>
+              {children}
+            </ul>
+          ),
+          ol: ({ node, children, ...props }) => (
+            <ol className="list-decimal ml-4 my-2 space-y-1" {...props}>
+              {children}
+            </ol>
+          ),
+          li: ({ node, children, ...props }) => (
+            <li className="text-sm" {...props}>
+              {children}
+            </li>
+          ),
+          // 헤딩 스타일
+          h1: ({ node, children, ...props }) => (
+            <h1 className="text-lg font-bold mb-2" {...props}>
+              {children}
+            </h1>
+          ),
+          h2: ({ node, children, ...props }) => (
+            <h2 className="text-base font-bold mt-3 mb-2" {...props}>
+              {children}
+            </h2>
+          ),
+          h3: ({ node, children, ...props }) => (
+            <h3 className="text-sm font-bold mt-2 mb-1" {...props}>
+              {children}
+            </h3>
+          ),
+          // 단락 스타일
+          p: ({ node, children, ...props }) => (
+            <p className="mb-2 last:mb-0" {...props}>
+              {children}
+            </p>
+          ),
+          // 인용구 스타일
+          blockquote: ({ node, children, ...props }) => (
+            <blockquote
+              className={`border-l-4 ${
+                role === "user" ? "border-blue-300" : "border-slate-300"
+              } pl-4 my-2 italic`}
               {...props}
             >
               {children}
-            </table>
-          </div>
-        ),
-        thead: ({ node, children, ...props }) => (
-          <thead className="bg-slate-100" {...props}>
-            {children}
-          </thead>
-        ),
-        tbody: ({ node, children, ...props }) => (
-          <tbody className="divide-y divide-slate-200" {...props}>
-            {children}
-          </tbody>
-        ),
-        tr: ({ node, children, ...props }) => (
-          <tr {...props}>{children}</tr>
-        ),
-        th: ({ node, children, ...props }) => (
-          <th
-            className="px-3 py-2 text-left font-semibold text-slate-900"
-            {...props}
-          >
-            {children}
-          </th>
-        ),
-        td: ({ node, children, ...props }) => (
-          <td className="px-3 py-2" {...props}>
-            {children}
-          </td>
-        ),
+            </blockquote>
+          ),
+          // 테이블 스타일
+          table: ({ node, children, ...props }) => (
+            <div className="overflow-x-auto my-2">
+              <table
+                className="min-w-full divide-y divide-slate-200 text-xs"
+                {...props}
+              >
+                {children}
+              </table>
+            </div>
+          ),
+          thead: ({ node, children, ...props }) => (
+            <thead className="bg-slate-100" {...props}>
+              {children}
+            </thead>
+          ),
+          tbody: ({ node, children, ...props }) => (
+            <tbody className="divide-y divide-slate-200" {...props}>
+              {children}
+            </tbody>
+          ),
+          tr: ({ node, children, ...props }) => <tr {...props}>{children}</tr>,
+          th: ({ node, children, ...props }) => (
+            <th
+              className="px-3 py-2 text-left font-semibold text-slate-900"
+              {...props}
+            >
+              {children}
+            </th>
+          ),
+          td: ({ node, children, ...props }) => (
+            <td className="px-3 py-2" {...props}>
+              {children}
+            </td>
+          ),
         }}
       >
         {content}

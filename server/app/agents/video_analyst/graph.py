@@ -15,6 +15,10 @@ from app.services.youtube import (
     format_timestamp,
 )
 from app.agents.video_analyst.tools import analyze_video_combined
+from app.agents.shared.formatting import (
+    transform_video_summary_to_unified,
+    format_summary_to_markdown,
+)
 
 
 class VideoAnalystState(TypedDict):
@@ -36,6 +40,7 @@ class VideoAnalystState(TypedDict):
     keywords: list[str]
     concepts: list[dict]  # 핵심 개념 리스트
     key_moments: list[dict]  # 핵심 순간 리스트
+    summary_markdown: str  # 통합 마크다운 형식 요약
 
 
 def validate_url(state: VideoAnalystState) -> VideoAnalystState:
@@ -125,6 +130,19 @@ def analyze_content(state: VideoAnalystState) -> VideoAnalystState:
             transcript=transcript,
         )
 
+        # 통합 형식으로 변환 및 마크다운 생성
+        unified_summary = transform_video_summary_to_unified(
+            video_summary=result["summary"],
+            keywords=result["keywords"],
+            concepts=result["concepts"],
+            video_title=metadata["title"],
+        )
+        summary_markdown = format_summary_to_markdown(
+            json.dumps(unified_summary, ensure_ascii=False),
+            include_keywords=False,  # 영상 요약에서는 키워드 섹션 숨김
+            video_id=state["video_id"],  # 타임스탬프 클릭 링크용
+        )
+
         print(f"[4/5] analyze_content (LLM): {time.time() - start:.1f}초")
         return {
             **state,
@@ -132,6 +150,7 @@ def analyze_content(state: VideoAnalystState) -> VideoAnalystState:
             "keywords": result["keywords"],
             "concepts": result["concepts"],
             "key_moments": result["key_moments"],
+            "summary_markdown": summary_markdown,
         }
     except Exception as e:
         return {
@@ -260,6 +279,7 @@ def run_video_analyst(video_url: str) -> dict:
         "keywords": [],
         "concepts": [],
         "key_moments": [],
+        "summary_markdown": "",
     }
 
     result = graph.invoke(initial_state)
@@ -283,4 +303,5 @@ def run_video_analyst(video_url: str) -> dict:
         "transcript_chunks": result["transcript_chunks"],
         "concepts": result["concepts"],
         "key_moments": result["key_moments"],
+        "summary_markdown": result["summary_markdown"],
     }

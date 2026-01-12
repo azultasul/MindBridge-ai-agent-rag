@@ -10,6 +10,7 @@ export const useAnalysisStore = create((set, get) => ({
   summary: null,
   keywords: [],
   transcriptChunks: [],
+  summaryMarkdown: null,
 
   // 에러
   error: null,
@@ -33,6 +34,7 @@ export const useAnalysisStore = create((set, get) => ({
       summary: result.summary,
       keywords: result.keywords,
       transcriptChunks: result.transcript_chunks,
+      summaryMarkdown: result.summary_markdown,
       error: null,
     }),
 
@@ -46,6 +48,7 @@ export const useAnalysisStore = create((set, get) => ({
       summary: null,
       keywords: [],
       transcriptChunks: [],
+      summaryMarkdown: null,
       error: null,
     }),
 

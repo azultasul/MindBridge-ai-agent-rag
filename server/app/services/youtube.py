@@ -264,7 +264,7 @@ def get_transcript_via_whisper(video_id: str) -> list[TranscriptSegment]:
                 base_args + [
                     "-x",
                     "--audio-format", "mp3",
-                    # "--audio-quality", "9",  # 최저 품질 (음성 인식에는 충분)
+                    "--audio-quality", "9",  # 최저 품질 (음성 인식에는 충분)
                     "--postprocessor-args", "ffmpeg:-ac 1 -ar 16000",  # 모노, 16kHz (Whisper 최적)
                     "-o", str(audio_path),
                     f"https://www.youtube.com/watch?v={video_id}",
