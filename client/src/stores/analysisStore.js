@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export const useAnalysisStore = create((set) => ({
+export const useAnalysisStore = create((set, get) => ({
   // 영상 분석 상태
   isAnalyzing: false,
   videoUrl: "",
@@ -14,10 +14,17 @@ export const useAnalysisStore = create((set) => ({
   // 에러
   error: null,
 
+  // 영상 탐색 (타임스탬프 클릭 시 사용)
+  seekTime: null, // 초 단위
+
   // Actions
   setVideoUrl: (url) => set({ videoUrl: url }),
 
   startAnalysis: () => set({ isAnalyzing: true, error: null }),
+
+  // 영상 특정 시간으로 이동
+  seekTo: (seconds) => set({ seekTime: seconds }),
+  clearSeekTime: () => set({ seekTime: null }),
 
   setAnalysisResult: (result) =>
     set({

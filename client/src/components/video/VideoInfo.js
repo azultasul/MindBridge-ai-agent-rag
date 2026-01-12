@@ -1,10 +1,46 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useAnalysisStore } from "@/stores/analysisStore";
 
 export default function VideoInfo() {
-  const { metadata, summary, keywords, isAnalyzing, error } =
+  const { metadata, summary, keywords, isAnalyzing, error, seekTime, clearSeekTime, seekTo } =
     useAnalysisStore();
+
+  // iframe src 상태 (seekTime이 변경될 때 업데이트)
+  const [iframeSrc, setIframeSrc] = useState("");
+
+  // metadata가 변경되면 기본 iframe src 설정
+  useEffect(() => {
+    if (metadata?.video_id) {
+      setIframeSrc(`https://www.youtube.com/embed/${metadata.video_id}?enablejsapi=1`);
+    }
+  }, [metadata?.video_id]);
+
+  // seekTime이 변경되면 iframe src 업데이트 (자동재생 포함)
+  useEffect(() => {
+    if (seekTime !== null && metadata?.video_id) {
+      setIframeSrc(`https://www.youtube.com/embed/${metadata.video_id}?start=${Math.floor(seekTime)}&autoplay=1&enablejsapi=1`);
+      clearSeekTime();
+    }
+  }, [seekTime, metadata?.video_id, clearSeekTime]);
+
+  // 타임스탬프 문자열을 초로 변환 (MM:SS 또는 HH:MM:SS)
+  const parseTimestamp = (timestamp) => {
+    const parts = timestamp.split(":").map(Number);
+    if (parts.length === 2) {
+      return parts[0] * 60 + parts[1];
+    } else if (parts.length === 3) {
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+    return 0;
+  };
+
+  // 타임스탬프 클릭 핸들러
+  const handleTimestampClick = (timestamp) => {
+    const seconds = parseTimestamp(timestamp);
+    seekTo(seconds);
+  };
 
   if (isAnalyzing) {
     return (
@@ -54,17 +90,21 @@ export default function VideoInfo() {
 
   return (
     <div className="space-y-4">
-      {/* 메타데이터 */}
+      {/* 메타데이터 + 영상 플레이어 */}
       <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <div className="sm:flex sm:gap-4">
-          <iframe
-            src={`https://www.youtube.com/embed/${metadata.video_id}`}
-            title={metadata.title}
-            className="h-[135px] w-60 flex-shrink-0 rounded"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-          <div className="flex-1">
+        <div className="space-y-3">
+          {/* 영상 플레이어 */}
+          {iframeSrc && (
+            <iframe
+              src={iframeSrc}
+              title={metadata.title}
+              className="w-full aspect-video rounded"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          )}
+          {/* 영상 정보 */}
+          <div>
             <h3 className="font-medium text-slate-900">{metadata.title}</h3>
             <p className="mt-1 text-sm text-slate-600">{metadata.channel}</p>
             <p className="mt-1 text-sm text-slate-500">
@@ -104,7 +144,17 @@ export default function VideoInfo() {
               {summary.sections.map((section, idx) => (
                 <details key={idx} className="group">
                   <summary className="cursor-pointer rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
-                    [{section.timestamp}] {section.title}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleTimestampClick(section.timestamp);
+                      }}
+                      className="text-blue-600 hover:text-blue-800 hover:underline"
+                    >
+                      [{section.timestamp}]
+                    </button>
+                    {" "}{section.title}
                   </summary>
                   <ul className="mt-2 space-y-1 pl-4">
                     {section.points?.map((point, pIdx) => (

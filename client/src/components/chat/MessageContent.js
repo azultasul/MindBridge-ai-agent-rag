@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
+import { useAnalysisStore } from "@/stores/analysisStore";
 
 /**
  * 챗봇 메시지 내용을 마크다운으로 렌더링하는 컴포넌트
@@ -16,8 +17,61 @@ import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/pris
  * - 인라인 코드: `code`
  * - 볼드/이탤릭: **bold** *italic*
  * - 테이블 (GFM)
+ * - YouTube 타임스탬프 링크: 클릭 시 임베드 영상으로 이동
  */
 export default function MessageContent({ content, role = "assistant" }) {
+  const { metadata, seekTo } = useAnalysisStore();
+
+  // YouTube 타임스탬프 링크인지 확인하고 초 단위 시간 추출
+  const extractYouTubeTimestamp = (url) => {
+    try {
+      const urlObj = new URL(url);
+      const hostname = urlObj.hostname;
+
+      // YouTube 도메인 확인
+      if (!hostname.includes("youtube.com") && !hostname.includes("youtu.be")) {
+        return null;
+      }
+
+      // 현재 분석 중인 영상인지 확인
+      let videoId = null;
+      if (hostname.includes("youtu.be")) {
+        videoId = urlObj.pathname.slice(1);
+      } else {
+        videoId = urlObj.searchParams.get("v");
+      }
+
+      // 현재 영상과 다른 영상이면 null 반환 (새 창으로 열림)
+      if (metadata?.video_id && videoId !== metadata.video_id) {
+        return null;
+      }
+
+      // 타임스탬프 추출 (t 파라미터)
+      const timeParam = urlObj.searchParams.get("t");
+      if (timeParam) {
+        // "123s" 또는 "123" 형식 처리
+        const seconds = parseInt(timeParam.replace("s", ""), 10);
+        if (!isNaN(seconds)) {
+          return seconds;
+        }
+      }
+
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  // 링크 클릭 핸들러
+  const handleLinkClick = (e, href) => {
+    const timestamp = extractYouTubeTimestamp(href);
+    if (timestamp !== null) {
+      e.preventDefault();
+      seekTo(timestamp);
+    }
+    // timestamp가 null이면 기본 동작 (새 창으로 열림)
+  };
+
   if (!content) return null;
 
   return (
@@ -25,12 +79,14 @@ export default function MessageContent({ content, role = "assistant" }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-        // 링크 스타일
-        a: ({ node, children, ...props }) => (
+        // 링크 스타일 (YouTube 타임스탬프 링크는 임베드 영상으로 이동)
+        a: ({ node, children, href, ...props }) => (
           <a
             {...props}
+            href={href}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(e) => handleLinkClick(e, href)}
             className={
               role === "user"
                 ? "text-white underline hover:text-gray-200 font-semibold"
