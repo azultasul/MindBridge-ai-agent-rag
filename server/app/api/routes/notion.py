@@ -2,7 +2,7 @@
 
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, BackgroundTasks
 from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
@@ -25,6 +25,10 @@ from app.api.schemas.notion import (
     NotionPropertyOption,
     NotionCreatePageRequest,
     NotionCreatePageResponse,
+    NotionSyncPagesRequest,
+    NotionSyncAllPagesRequest,
+    NotionSyncPagesResponse,
+    NotionSyncStatusResponse,
 )
 from app.services.notion import (
     get_auth_url,
@@ -426,5 +430,121 @@ async def create_notion_page(
             success=False,
             page_id=None,
             page_url=None,
+            error=str(e),
+        )
+
+
+@router.post("/sync-pages", response_model=NotionSyncPagesResponse)
+async def sync_notion_pages(
+    request: NotionSyncPagesRequest,
+    background_tasks: BackgroundTasks,
+) -> NotionSyncPagesResponse:
+    """노션 페이지들을 백그라운드에서 벡터 DB에 동기화
+
+    선택한 페이지들을 백그라운드에서 가져와서 벡터 DB에 저장합니다.
+    즉시 task_id를 반환하며, 진행 상태는 /sync-status/{task_id}로 확인할 수 있습니다.
+    """
+    try:
+        # 페이지 수 검증 (최대 20개)
+        if len(request.page_ids) > 20:
+            return NotionSyncPagesResponse(
+                success=False,
+                error="최대 20개 페이지까지만 동기화할 수 있습니다",
+            )
+
+        # 동기화 작업 생성
+        from app.services.sync_status import SyncStatusStore
+        from app.services.notion_sync import sync_notion_pages_to_vector_db
+
+        status_store = SyncStatusStore()
+        task_id = status_store.create_task(total=len(request.page_ids))
+
+        # 백그라운드 작업 시작
+        background_tasks.add_task(
+            sync_notion_pages_to_vector_db,
+            task_id,
+            request.access_token,
+            request.page_ids,
+        )
+
+        return NotionSyncPagesResponse(
+            success=True,
+            task_id=task_id,
+        )
+
+    except Exception as e:
+        return NotionSyncPagesResponse(
+            success=False,
+            error=str(e),
+        )
+
+
+@router.post("/sync-all-pages", response_model=NotionSyncPagesResponse)
+async def sync_all_notion_pages(
+    request: NotionSyncAllPagesRequest,
+    background_tasks: BackgroundTasks,
+) -> NotionSyncPagesResponse:
+    """모든 노션 페이지를 백그라운드에서 벡터 DB에 동기화
+
+    access_token만으로 모든 페이지를 가져와서 벡터 DB에 저장합니다.
+    온보딩 시 "전체 페이지 불러오기"에 사용됩니다.
+    즉시 task_id를 반환하며, 진행 상태는 /sync-status/{task_id}로 확인할 수 있습니다.
+    """
+    try:
+        from app.services.sync_status import SyncStatusStore
+        from app.services.notion_sync import sync_all_notion_pages_to_vector_db
+
+        # 초기 task 생성 (total은 나중에 업데이트됨)
+        status_store = SyncStatusStore()
+        task_id = status_store.create_task(total=0)
+
+        # 백그라운드 작업 시작
+        background_tasks.add_task(
+            sync_all_notion_pages_to_vector_db,
+            task_id,
+            request.access_token,
+        )
+
+        return NotionSyncPagesResponse(
+            success=True,
+            task_id=task_id,
+        )
+
+    except Exception as e:
+        return NotionSyncPagesResponse(
+            success=False,
+            error=str(e),
+        )
+
+
+@router.get("/sync-status/{task_id}", response_model=NotionSyncStatusResponse)
+async def get_sync_status(task_id: str) -> NotionSyncStatusResponse:
+    """동기화 작업 진행 상태 조회
+
+    task_id를 사용하여 동기화 작업의 현재 상태를 확인합니다.
+    """
+    try:
+        from app.services.sync_status import SyncStatusStore
+
+        status_store = SyncStatusStore()
+        task = status_store.get_task(task_id)
+
+        if not task:
+            return NotionSyncStatusResponse(
+                success=False,
+                error="Task not found",
+            )
+
+        return NotionSyncStatusResponse(
+            success=True,
+            status=task.status,
+            progress=task.progress,
+            total=task.total,
+            error=task.error,
+        )
+
+    except Exception as e:
+        return NotionSyncStatusResponse(
+            success=False,
             error=str(e),
         )

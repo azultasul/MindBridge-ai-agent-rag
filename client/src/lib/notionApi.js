@@ -173,3 +173,87 @@ export async function fetchPagesContent(accessToken, pageIds) {
 
   return data;
 }
+
+/**
+ * 노션 페이지들을 백그라운드에서 벡터 DB에 동기화
+ */
+export async function syncNotionPages(accessToken, pageIds) {
+  const url = new URL("/api/v1/notion/sync-pages", API_BASE);
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      access_token: accessToken,
+      page_ids: pageIds,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.detail || "Failed to start sync");
+  }
+
+  if (!data.success) {
+    throw new Error(data.error || "Failed to start sync");
+  }
+
+  return { taskId: data.task_id };
+}
+
+/**
+ * 모든 노션 페이지를 백그라운드에서 벡터 DB에 동기화
+ * 온보딩에서 "전체 페이지 불러오기" 선택 시 사용
+ */
+export async function syncAllNotionPages(accessToken) {
+  const url = new URL("/api/v1/notion/sync-all-pages", API_BASE);
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      access_token: accessToken,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.detail || "Failed to start sync");
+  }
+
+  if (!data.success) {
+    throw new Error(data.error || "Failed to start sync");
+  }
+
+  return { taskId: data.task_id };
+}
+
+/**
+ * 동기화 작업 진행 상태 조회
+ */
+export async function getSyncStatus(taskId) {
+  const url = new URL(`/api/v1/notion/sync-status/${taskId}`, API_BASE);
+
+  const res = await fetch(url.toString(), {
+    method: "GET",
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.detail || "Failed to get sync status");
+  }
+
+  if (!data.success) {
+    throw new Error(data.error || "Failed to get sync status");
+  }
+
+  return {
+    status: data.status,
+    progress: data.progress,
+    total: data.total,
+    error: data.error,
+  };
+}

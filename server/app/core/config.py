@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     NOTION_REDIRECT_URI: str = "http://localhost:8000/api/v1/notion/callback"
     FRONTEND_URL: str = "http://localhost:3000"
 
+    # YouTube 쿠키 파일 경로 (IP 차단 우회용)
+    YOUTUBE_COOKIES_PATH: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

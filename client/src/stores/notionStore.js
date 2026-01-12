@@ -21,6 +21,13 @@ export const useNotionStore = create(
       isLoadingPages: false,
       error: null,
 
+      // 동기화 상태 (ephemeral, persist 되지 않음)
+      syncStatus: null, // "pending" | "processing" | "completed" | "failed"
+      syncTaskId: null,
+      syncProgress: 0,
+      syncTotal: 0,
+      syncError: null,
+
       // 온보딩 상태
       hasCompletedOnboarding: false,
 
@@ -99,6 +106,38 @@ export const useNotionStore = create(
 
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
 
+      // Actions - 동기화 관리
+      startSync: (taskId, total) =>
+        set({
+          syncStatus: "pending",
+          syncTaskId: taskId,
+          syncProgress: 0,
+          syncTotal: total,
+          syncError: null,
+        }),
+
+      updateSyncProgress: (status, progress, total = null, error = null) =>
+        set((state) => ({
+          syncStatus: status,
+          syncProgress: progress,
+          syncTotal: total !== null ? total : state.syncTotal,
+          syncError: error,
+        })),
+
+      clearSync: () =>
+        set({
+          syncStatus: null,
+          syncTaskId: null,
+          syncProgress: 0,
+          syncTotal: 0,
+          syncError: null,
+        }),
+
+      isSyncing: () => {
+        const { syncStatus } = get();
+        return syncStatus === "processing" || syncStatus === "pending";
+      },
+
       // Helper: Notion 컨텍스트 생성 (챗봇 RAG용)
       getNotionContext: () => {
         const { selectedPages } = get();
@@ -129,6 +168,7 @@ export const useNotionStore = create(
         selectedDatabaseId: state.selectedDatabaseId,
         hasCompletedOnboarding: state.hasCompletedOnboarding,
       }),
+      skipHydration: true, // SSR hydration 문제 방지
     }
   )
 );
