@@ -139,33 +139,22 @@ export default function ChatWindow() {
 
       <div className="flex h-full flex-col rounded-lg border border-slate-200 bg-white">
         {/* 헤더 */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <div>
-            <h3 className="font-medium text-slate-900">
-              AI 챗봇
-              {isTestMode && (
-                <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-normal text-amber-700">
-                  TEST
-                </span>
-              )}
-            </h3>
-            <p className="text-xs text-slate-500">
-              {isTestMode
-                ? "테스트 모드"
-                : metadata
-                  ? `"${metadata.title}" 영상에 대해 질문하세요`
-                  : "영상을 분석하면 관련 질문을 할 수 있습니다"}
-            </p>
-          </div>
-          {(messages.length > 0 || isTestMode) && (
-            <button
-              onClick={handleSaveToNotion}
-              disabled={isSummarizing || isStreaming}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isSummarizing ? "요약 중..." : "노션에 저장"}
-            </button>
-          )}
+        <div className="border-b border-slate-200 px-4 py-3">
+          <h3 className="font-medium text-slate-900">
+            AI 챗봇
+            {isTestMode && (
+              <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-normal text-amber-700">
+                TEST
+              </span>
+            )}
+          </h3>
+          <p className="text-xs text-slate-500">
+            {isTestMode
+              ? "테스트 모드"
+              : metadata
+                ? `"${metadata.title}" 영상에 대해 질문하세요`
+                : "영상을 분석하면 관련 질문을 할 수 있습니다"}
+          </p>
         </div>
 
         {/* 메시지 영역 */}
@@ -183,14 +172,41 @@ export default function ChatWindow() {
               {messages.map((message, idx) => (
                 <div
                   key={idx}
-                  className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
+                  className={`flex items-start gap-3 ${message.role === "user" ? "flex-row-reverse" : "flex-row"}`}
                 >
-                  <MessageContent content={message.content} role={message.role} />
-                  {message.role === "assistant" &&
-                    isStreaming &&
-                    idx === messages.length - 1 && (
-                      <span className="ml-1 inline-block h-4 w-1 animate-pulse bg-slate-400" />
+                  {/* 아이콘 */}
+                  <div
+                    className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${
+                      message.role === "user"
+                        ? "bg-blue-600 text-white"
+                        : "bg-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {message.role === "user" ? (
+                      <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+                      </svg>
+                    ) : (
+                      <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M12 2a2 2 0 012 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 017 7h1a1 1 0 011 1v3a1 1 0 01-1 1h-1v1a2 2 0 01-2 2H6a2 2 0 01-2-2v-1H3a1 1 0 01-1-1v-3a1 1 0 011-1h1a7 7 0 017-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 012-2zM7.5 13a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm9 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM12 9a5 5 0 00-5 5v1h10v-1a5 5 0 00-5-5z" />
+                      </svg>
                     )}
+                  </div>
+                  {/* 말풍선 */}
+                  <div
+                    className={`relative max-w-[80%] rounded-2xl px-4 py-3 ${
+                      message.role === "user"
+                        ? "bg-blue-600 text-white"
+                        : "bg-slate-100 text-slate-900"
+                    }`}
+                  >
+                    <MessageContent content={message.content} role={message.role} />
+                    {message.role === "assistant" &&
+                      isStreaming &&
+                      idx === messages.length - 1 && (
+                        <span className="ml-1 inline-block h-4 w-1 animate-pulse bg-slate-400" />
+                      )}
+                  </div>
                 </div>
               ))}
               <div ref={messagesEndRef} />
@@ -200,7 +216,11 @@ export default function ChatWindow() {
 
         {/* 입력 영역 */}
         <div className="border-t border-slate-200 p-4">
-          <ChatInput />
+          <ChatInput
+            onSaveToNotion={handleSaveToNotion}
+            isSummarizing={isSummarizing}
+            hasMessages={messages.length > 0 || isTestMode}
+          />
         </div>
 
         {/* 데이터베이스 선택 모달 */}

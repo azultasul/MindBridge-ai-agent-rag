@@ -77,8 +77,12 @@ export default function MessageContent({ content, role = "assistant" }) {
 
   if (!content) return null;
 
+  const textColorClass = role === "user"
+    ? "text-white prose-p:text-white prose-li:text-white prose-strong:text-white prose-headings:text-white"
+    : "text-slate-900 prose-p:text-slate-900 prose-li:text-slate-900 prose-strong:text-slate-900 prose-headings:text-slate-900";
+
   return (
-    <div className="text-sm prose prose-slate prose-p:text-slate-900 prose-li:text-slate-900 prose-strong:text-slate-900 max-w-none text-slate-900">
+    <div className={`text-sm prose max-w-none ${textColorClass}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -139,39 +143,39 @@ export default function MessageContent({ content, role = "assistant" }) {
           },
           // 목록 스타일
           ul: ({ node, children, ...props }) => (
-            <ul className="list-disc ml-4 my-2 space-y-1" {...props}>
+            <ul className={`list-disc ml-4 my-2 space-y-1 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
               {children}
             </ul>
           ),
           ol: ({ node, children, ...props }) => (
-            <ol className="list-decimal ml-4 my-2 space-y-1" {...props}>
+            <ol className={`list-decimal ml-4 my-2 space-y-1 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
               {children}
             </ol>
           ),
           li: ({ node, children, ...props }) => (
-            <li className="text-sm" {...props}>
+            <li className={`text-sm ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
               {children}
             </li>
           ),
           // 헤딩 스타일
           h1: ({ node, children, ...props }) => (
-            <h1 className="text-lg font-bold mb-2" {...props}>
+            <h1 className={`text-lg font-bold mb-2 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
               {children}
             </h1>
           ),
           h2: ({ node, children, ...props }) => (
-            <h2 className="text-base font-bold mt-3 mb-2" {...props}>
+            <h2 className={`text-base font-bold mt-3 mb-2 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
               {children}
             </h2>
           ),
           h3: ({ node, children, ...props }) => (
-            <h3 className="text-sm font-bold mt-2 mb-1" {...props}>
+            <h3 className={`text-sm font-bold mt-2 mb-1 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
               {children}
             </h3>
           ),
           // 단락 스타일
           p: ({ node, children, ...props }) => (
-            <p className="mb-2 last:mb-0" {...props}>
+            <p className={`mb-2 last:mb-0 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
               {children}
             </p>
           ),

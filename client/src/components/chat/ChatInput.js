@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useChat } from "@/hooks/useChat";
 import { useAnalysisStore } from "@/stores/analysisStore";
 
-export default function ChatInput() {
+export default function ChatInput({ onSaveToNotion, isSummarizing, hasMessages }) {
   const [input, setInput] = useState("");
   const { sendMessage, isStreaming } = useChat();
   const metadata = useAnalysisStore((state) => state.metadata);
@@ -25,6 +25,7 @@ export default function ChatInput() {
   };
 
   const disabled = isStreaming || !metadata;
+  const saveDisabled = !hasMessages || isSummarizing || isStreaming;
 
   return (
     <form onSubmit={handleSubmit} className="flex gap-2">
@@ -53,6 +54,14 @@ export default function ChatInput() {
         ) : (
           "전송"
         )}
+      </button>
+      <button
+        type="button"
+        onClick={onSaveToNotion}
+        disabled={saveDisabled}
+        className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {isSummarizing ? "요약 중..." : "노션에 저장"}
       </button>
     </form>
   );

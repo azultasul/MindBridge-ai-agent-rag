@@ -10,7 +10,6 @@ export default function VideoInfo() {
   const {
     metadata,
     summary,
-    keywords,
     summaryMarkdown,
     isAnalyzing,
     error,
@@ -110,11 +109,11 @@ export default function VideoInfo() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-full flex-col gap-4">
       {/* 메타데이터 + 영상 플레이어 */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <div className="flex-shrink-0 rounded-lg border border-slate-200 bg-white p-4">
         <div className="space-y-3">
-          <h3 className="font-medium text-slate-900 flex-3">
+          <h3 className="font-medium text-slate-900">
             {metadata.title}
           </h3>
           {/* 영상 플레이어 */}
@@ -144,30 +143,14 @@ export default function VideoInfo() {
         </div>
       </div>
 
-      {/* 키워드 */}
-      {keywords?.length > 0 && (
-        <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <div className="flex flex-wrap gap-2">
-            {keywords.map((keyword, idx) => (
-              <span
-                key={idx}
-                className="rounded-full bg-blue-100 px-3 py-1 text-sm text-blue-700"
-              >
-                {keyword}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 요약 - 마크다운 형식 우선 */}
+      {/* 요약 - 마크다운 형식 우선 (스크롤 가능) */}
       {summaryMarkdown ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-4">
           <MessageContent content={summaryMarkdown} role="assistant" />
         </div>
       ) : (
         summary && (
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-4">
             <p className="text-sm text-slate-900">{summary.one_line_summary}</p>
 
             {summary.sections?.length > 0 && (

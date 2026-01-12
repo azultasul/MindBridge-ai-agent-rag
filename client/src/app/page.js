@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useNotionStore } from "@/stores/notionStore";
+import { useAnalysisStore } from "@/stores/analysisStore";
 import { useHydration } from "@/hooks/useHydration";
 import UrlInput from "@/components/video/UrlInput";
 import VideoInfo from "@/components/video/VideoInfo";
@@ -14,9 +15,15 @@ export default function Home() {
   const isHydrated = useHydration(useNotionStore);
 
   // 개별 selector 사용 (객체 반환 대신)
-  const hasCompletedOnboarding = useNotionStore((state) => state.hasCompletedOnboarding);
+  const hasCompletedOnboarding = useNotionStore(
+    (state) => state.hasCompletedOnboarding
+  );
   const isConnected = useNotionStore((state) => state.isConnected);
   const workspaceInfo = useNotionStore((state) => state.workspaceInfo);
+
+  // 분석 결과 확인 (metadata가 있으면 분석 완료)
+  const metadata = useAnalysisStore((state) => state.metadata);
+  const keywords = useAnalysisStore((state) => state.keywords);
 
   const [showOnboarding, setShowOnboarding] = useState(false);
 
@@ -39,21 +46,18 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50">
+    <main className="flex h-screen flex-col overflow-hidden bg-slate-50">
       {/* 온보딩 모달 */}
       {showOnboarding && (
         <OnboardingModal onComplete={() => setShowOnboarding(false)} />
       )}
 
       {/* 헤더 */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-4">
+      <header className="flex-shrink-0 border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-2">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-xl font-bold text-slate-900">MindBridge</h1>
-              <p className="text-sm text-slate-500">
-                YouTube 영상을 분석하고 AI와 대화하세요
-              </p>
             </div>
             <div className="flex items-center gap-3">
               <SyncProgressIndicator />
@@ -71,22 +75,42 @@ export default function Home() {
       </header>
 
       {/* 메인 컨텐츠 */}
-      <div className="mx-auto max-w-7xl px-4 py-6">
-        {/* URL 입력 */}
-        <div className="mb-6">
-          <UrlInput />
-        </div>
+      <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col px-4 py-4">
+        {/* URL 입력 - 분석 전에만 표시 */}
+        {!metadata && (
+          <div className="mb-4 flex-shrink-0">
+            <UrlInput />
+          </div>
+        )}
 
         {/* Split View */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
           {/* 좌측: 영상 정보 */}
-          <div>
+          <div className="flex min-h-0 flex-col">
             <VideoInfo />
           </div>
 
-          {/* 우측: 챗봇 */}
-          <div className="h-[600px]">
-            <ChatWindow />
+          {/* 우측: 키워드 + 챗봇 */}
+          <div className="flex min-h-0 flex-col gap-4">
+            {/* 키워드 */}
+            {keywords?.length > 0 && (
+              <div className="flex-shrink-0 rounded-lg border border-slate-200 bg-white p-4">
+                <div className="flex flex-wrap gap-2">
+                  {keywords.map((keyword, idx) => (
+                    <span
+                      key={idx}
+                      className="rounded-full bg-blue-100 px-3 py-1 text-sm text-blue-700"
+                    >
+                      {keyword}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {/* 챗봇 */}
+            <div className="min-h-0 flex-1">
+              <ChatWindow />
+            </div>
           </div>
         </div>
       </div>
