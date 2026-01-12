@@ -264,3 +264,365 @@ async def search_content(
             )
 
     return matched_pages
+
+
+# =============================================================================
+# 데이터베이스 및 페이지 생성 관련 함수
+# =============================================================================
+
+
+@dataclass
+class NotionDatabase:
+    """Notion 데이터베이스 정보"""
+    id: str
+    title: str
+    url: str
+
+
+@dataclass
+class NotionProperty:
+    """Notion 데이터베이스 속성 정보"""
+    id: str
+    name: str
+    type: str
+    options: list[dict] | None = None  # select, multi_select의 옵션들
+
+
+async def get_databases(access_token: str) -> list[NotionDatabase]:
+    """사용자가 접근 가능한 데이터베이스 목록 조회"""
+    headers = _get_headers(access_token)
+
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            f"{NOTION_API_BASE}/search",
+            headers=headers,
+            json={
+                "filter": {"property": "object", "value": "database"},
+                "page_size": 100,
+            },
+        )
+
+        if response.status_code != 200:
+            raise Exception(f"Database search failed: {response.text}")
+
+        results = response.json().get("results", [])
+        databases = []
+
+        for db in results:
+            # 데이터베이스 제목 추출
+            title = "무제"
+            if db.get("title"):
+                title_parts = db["title"]
+                if title_parts and len(title_parts) > 0:
+                    title = title_parts[0].get("plain_text", "무제")
+
+            databases.append(NotionDatabase(
+                id=db["id"],
+                title=title,
+                url=db.get("url", ""),
+            ))
+
+        return databases
+
+
+async def get_database_schema(
+    access_token: str,
+    database_id: str,
+) -> list[NotionProperty]:
+    """데이터베이스 스키마(속성 목록) 조회"""
+    headers = _get_headers(access_token)
+
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{NOTION_API_BASE}/databases/{database_id}",
+            headers=headers,
+        )
+
+        if response.status_code != 200:
+            raise Exception(f"Database schema fetch failed: {response.text}")
+
+        data = response.json()
+        properties = data.get("properties", {})
+
+        result = []
+        for name, prop in properties.items():
+            prop_type = prop.get("type", "unknown")
+
+            # select, multi_select의 옵션 추출
+            options = None
+            if prop_type == "select" and prop.get("select", {}).get("options"):
+                options = [
+                    {"name": opt["name"], "color": opt.get("color", "")}
+                    for opt in prop["select"]["options"]
+                ]
+            elif prop_type == "multi_select" and prop.get("multi_select", {}).get("options"):
+                options = [
+                    {"name": opt["name"], "color": opt.get("color", "")}
+                    for opt in prop["multi_select"]["options"]
+                ]
+            elif prop_type == "status" and prop.get("status", {}).get("options"):
+                options = [
+                    {"name": opt["name"], "color": opt.get("color", "")}
+                    for opt in prop["status"]["options"]
+                ]
+
+            result.append(NotionProperty(
+                id=prop.get("id", ""),
+                name=name,
+                type=prop_type,
+                options=options,
+            ))
+
+        return result
+
+
+def markdown_to_notion_blocks(markdown: str) -> list[dict]:
+    """마크다운을 Notion 블록 형식으로 변환"""
+    blocks = []
+    lines = markdown.split("\n")
+    i = 0
+
+    while i < len(lines):
+        line = lines[i]
+
+        # 빈 줄 스킵
+        if not line.strip():
+            i += 1
+            continue
+
+        # 코드 블록
+        if line.startswith("```"):
+            language = line[3:].strip() or "plain text"
+            code_lines = []
+            i += 1
+            while i < len(lines) and not lines[i].startswith("```"):
+                code_lines.append(lines[i])
+                i += 1
+            blocks.append({
+                "object": "block",
+                "type": "code",
+                "code": {
+                    "rich_text": [{"type": "text", "text": {"content": "\n".join(code_lines)}}],
+                    "language": language,
+                }
+            })
+            i += 1
+            continue
+
+        # 헤딩
+        if line.startswith("#### "):
+            blocks.append({
+                "object": "block",
+                "type": "heading_3",
+                "heading_3": {
+                    "rich_text": [{"type": "text", "text": {"content": line[5:].strip()}}]
+                }
+            })
+        elif line.startswith("### "):
+            blocks.append({
+                "object": "block",
+                "type": "heading_3",
+                "heading_3": {
+                    "rich_text": [{"type": "text", "text": {"content": line[4:].strip()}}]
+                }
+            })
+        elif line.startswith("## "):
+            blocks.append({
+                "object": "block",
+                "type": "heading_2",
+                "heading_2": {
+                    "rich_text": [{"type": "text", "text": {"content": line[3:].strip()}}]
+                }
+            })
+        elif line.startswith("# "):
+            blocks.append({
+                "object": "block",
+                "type": "heading_1",
+                "heading_1": {
+                    "rich_text": [{"type": "text", "text": {"content": line[2:].strip()}}]
+                }
+            })
+        # To-do 리스트
+        elif line.startswith("- [ ] "):
+            blocks.append({
+                "object": "block",
+                "type": "to_do",
+                "to_do": {
+                    "rich_text": [{"type": "text", "text": {"content": line[6:].strip()}}],
+                    "checked": False,
+                }
+            })
+        elif line.startswith("- [x] ") or line.startswith("- [X] "):
+            blocks.append({
+                "object": "block",
+                "type": "to_do",
+                "to_do": {
+                    "rich_text": [{"type": "text", "text": {"content": line[6:].strip()}}],
+                    "checked": True,
+                }
+            })
+        # 불릿 리스트
+        elif line.startswith("- "):
+            blocks.append({
+                "object": "block",
+                "type": "bulleted_list_item",
+                "bulleted_list_item": {
+                    "rich_text": [{"type": "text", "text": {"content": line[2:].strip()}}]
+                }
+            })
+        # 볼드 텍스트 라인 (**text**)
+        elif line.startswith("**") and line.endswith("**"):
+            blocks.append({
+                "object": "block",
+                "type": "paragraph",
+                "paragraph": {
+                    "rich_text": [{
+                        "type": "text",
+                        "text": {"content": line[2:-2].strip()},
+                        "annotations": {"bold": True}
+                    }]
+                }
+            })
+        # 일반 텍스트
+        else:
+            blocks.append({
+                "object": "block",
+                "type": "paragraph",
+                "paragraph": {
+                    "rich_text": [{"type": "text", "text": {"content": line.strip()}}]
+                }
+            })
+
+        i += 1
+
+    return blocks
+
+
+def build_property_value(prop_type: str, value) -> dict | None:
+    """속성 타입에 맞는 Notion 속성 값 생성"""
+    if value is None or value == "":
+        return None
+
+    if prop_type == "title":
+        return {"title": [{"text": {"content": str(value)}}]}
+    elif prop_type == "rich_text":
+        return {"rich_text": [{"text": {"content": str(value)}}]}
+    elif prop_type == "number":
+        try:
+            return {"number": float(value)}
+        except (ValueError, TypeError):
+            return None
+    elif prop_type == "select":
+        return {"select": {"name": str(value)}}
+    elif prop_type == "multi_select":
+        if isinstance(value, list):
+            return {"multi_select": [{"name": str(v)} for v in value]}
+        else:
+            return {"multi_select": [{"name": str(value)}]}
+    elif prop_type == "status":
+        return {"status": {"name": str(value)}}
+    elif prop_type == "date":
+        return {"date": {"start": str(value)}}
+    elif prop_type == "checkbox":
+        return {"checkbox": bool(value)}
+    elif prop_type == "url":
+        return {"url": str(value)}
+    elif prop_type == "email":
+        return {"email": str(value)}
+    elif prop_type == "phone_number":
+        return {"phone_number": str(value)}
+
+    return None
+
+
+async def create_database_page(
+    access_token: str,
+    database_id: str,
+    title: str,
+    markdown_content: str,
+    custom_properties: dict | None = None,
+) -> dict:
+    """데이터베이스에 새 페이지 생성
+
+    Args:
+        access_token: Notion OAuth access token
+        database_id: 저장할 데이터베이스 ID
+        title: 페이지 제목
+        markdown_content: 마크다운 형식의 본문 내용
+        custom_properties: 사용자 지정 속성 {속성이름: {type: 타입, value: 값}}
+
+    Returns:
+        생성된 페이지 정보 (id, url 포함)
+    """
+    headers = _get_headers(access_token)
+
+    # 마크다운을 Notion 블록으로 변환
+    content_blocks = markdown_to_notion_blocks(markdown_content)
+
+    # 기본 title 속성
+    properties = {}
+
+    # 사용자 지정 속성 처리
+    if custom_properties:
+        for prop_name, prop_info in custom_properties.items():
+            prop_type = prop_info.get("type", "")
+            prop_value = prop_info.get("value")
+
+            # title 타입이면 기본 제목으로 사용
+            if prop_type == "title":
+                if prop_value:
+                    title = str(prop_value)
+                continue
+
+            built_value = build_property_value(prop_type, prop_value)
+            if built_value:
+                properties[prop_name] = built_value
+
+    # title 속성은 항상 추가 (데이터베이스의 title 속성 이름 찾기)
+    # 먼저 스키마를 조회하여 title 타입 속성의 이름을 찾음
+    schema = await get_database_schema(access_token, database_id)
+    title_prop_name = "Name"  # 기본값
+    for prop in schema:
+        if prop.type == "title":
+            title_prop_name = prop.name
+            break
+
+    properties[title_prop_name] = {"title": [{"text": {"content": title}}]}
+
+    # 페이지 생성 요청
+    page_data = {
+        "parent": {"database_id": database_id},
+        "properties": properties,
+        "children": content_blocks[:100],  # Notion API 제한: 최대 100개 블록
+    }
+
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            f"{NOTION_API_BASE}/pages",
+            headers=headers,
+            json=page_data,
+        )
+
+        if response.status_code != 200:
+            raise Exception(f"Page creation failed: {response.text}")
+
+        result = response.json()
+
+        # 100개 초과 블록이 있으면 추가로 append
+        if len(content_blocks) > 100:
+            page_id = result["id"]
+            remaining_blocks = content_blocks[100:]
+
+            # 100개씩 나눠서 추가
+            for i in range(0, len(remaining_blocks), 100):
+                chunk = remaining_blocks[i:i + 100]
+                await client.patch(
+                    f"{NOTION_API_BASE}/blocks/{page_id}/children",
+                    headers=headers,
+                    json={"children": chunk},
+                )
+
+        return {
+            "id": result["id"],
+            "url": result.get("url", ""),
+        }
