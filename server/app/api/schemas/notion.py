@@ -1,5 +1,7 @@
 """Notion API 스키마"""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -167,3 +169,39 @@ class NotionCreatePageResponse(BaseModel):
     page_id: str | None = None
     page_url: str | None = None
     error: str | None = None
+
+
+# =============================================================================
+# 노션 페이지 동기화 관련 스키마
+# =============================================================================
+
+
+class NotionSyncPagesRequest(BaseModel):
+    """노션 페이지 동기화 요청"""
+    access_token: str = Field(..., description="Notion access token")
+    page_ids: list[str] = Field(
+        ..., min_length=1, max_length=20, description="동기화할 페이지 ID 목록 (최대 20개)"
+    )
+
+
+class NotionSyncAllPagesRequest(BaseModel):
+    """모든 노션 페이지 동기화 요청"""
+    access_token: str = Field(..., description="Notion access token")
+
+
+class NotionSyncPagesResponse(BaseModel):
+    """노션 페이지 동기화 응답"""
+    success: bool
+    task_id: str | None = Field(None, description="작업 ID (성공 시)")
+    error: str | None = Field(None, description="에러 메시지 (실패 시)")
+
+
+class NotionSyncStatusResponse(BaseModel):
+    """노션 페이지 동기화 상태 응답"""
+    success: bool
+    status: Literal["pending", "processing", "completed", "failed"] | None = Field(
+        None, description="작업 상태"
+    )
+    progress: int | None = Field(None, description="완료된 페이지 수")
+    total: int | None = Field(None, description="전체 페이지 수")
+    error: str | None = Field(None, description="에러 메시지 (실패 시)")

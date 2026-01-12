@@ -22,7 +22,11 @@ export default function ChatWindow() {
   const messages = useChatStore((state) => state.messages);
   const isStreaming = useChatStore((state) => state.isStreaming);
   const metadata = useAnalysisStore((state) => state.metadata);
-  const { isConnected, setToken } = useNotionStore();
+
+  // 개별 selector 사용 (객체 반환 대신)
+  const isConnected = useNotionStore((state) => state.isConnected);
+  const setToken = useNotionStore((state) => state.setToken);
+
   const messagesEndRef = useRef(null);
 
   const [isTestMode, setIsTestMode] = useState(false);

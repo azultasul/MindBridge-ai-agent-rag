@@ -30,8 +30,12 @@ export default function DatabaseSelectModal({
   markdownContent,
   onSuccess,
 }) {
-  const { accessToken, databases, setDatabases, selectedDatabaseId, selectDatabase } =
-    useNotionStore();
+  // 개별 selector 사용 (객체 반환 대신)
+  const accessToken = useNotionStore((state) => state.accessToken);
+  const databases = useNotionStore((state) => state.databases);
+  const setDatabases = useNotionStore((state) => state.setDatabases);
+  const selectedDatabaseId = useNotionStore((state) => state.selectedDatabaseId);
+  const selectDatabase = useNotionStore((state) => state.selectDatabase);
 
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
