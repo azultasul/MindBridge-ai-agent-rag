@@ -112,12 +112,20 @@ def video2db(video_analysis_result: Dict[str, Any]) -> Dict[str, Any]:
 # [2] 노션 문서 저장 (청크 분할)
 # ============================================================
 
-def split_markdown(md: str, max_len: int = 900) -> List[str]:
+def split_markdown(md: str, min_len: int = 200, max_len: int = 900) -> List[str]:
     """
     마크다운 텍스트를 헤딩 기준으로 청크 분할
 
+    전략:
+    - 모든 헤딩(H1, H2, H3)에서 분할
+    - 헤딩만 있고 내용 없음 → 다음 청크와 병합
+    - 직전 상위 헤딩을 [prefix]로 추가
+    - min_len 미만 → 다음 청크와 병합
+    - max_len 초과 → 추가 분할
+
     Args:
         md: 마크다운 텍스트
+        min_len: 최소 청크 길이 (미만 시 다음 청크와 병합)
         max_len: 최대 청크 길이 (초과 시 추가 분할)
 
     Returns:
@@ -126,28 +134,95 @@ def split_markdown(md: str, max_len: int = 900) -> List[str]:
     if not md:
         return []
 
-    parts = []
-    buf = []
+    lines = md.splitlines()
+    raw_chunks = []  # (chunk_text, heading_level, parent_heading)
+    heading_stack = {}  # {level: heading_text} - 상위 헤딩 추적
 
-    for line in md.splitlines():
-        # 헤딩을 만나면 현재 버퍼 저장 후 새로 시작
-        if re.match(r"^#{1,6}\s", line) and buf:
-            chunk = "\n".join(buf).strip()
-            if len(chunk) > max_len:
-                parts += textwrap.wrap(chunk, max_len, break_long_words=False, break_on_hyphens=False)
-            elif chunk:
-                parts.append(chunk)
+    buf = []  # 현재 청크 버퍼
+    buf_heading_level = 0  # 현재 버퍼의 헤딩 레벨
+
+    def get_parent_heading(level: int) -> str:
+        """직전 상위 헤딩 텍스트 반환"""
+        for l in range(level - 1, 0, -1):
+            if l in heading_stack:
+                return heading_stack[l]
+        return ""
+
+    def has_content(lines: List[str]) -> bool:
+        """헤딩 외 실제 내용이 있는지 확인"""
+        for line in lines:
+            stripped = line.strip()
+            if stripped and not re.match(r"^#{1,6}\s", stripped):
+                return True
+        return False
+
+    def save_buffer():
+        """버퍼를 raw_chunks에 저장"""
+        nonlocal buf
+        if not buf or not has_content(buf):
+            return
+
+        chunk = "\n".join(buf).strip()
+        if not chunk:
+            return
+
+        parent = get_parent_heading(buf_heading_level)
+        raw_chunks.append((chunk, buf_heading_level, parent))
+        buf = []
+
+    for line in lines:
+        heading_match = re.match(r"^(#{1,6})\s+(.+)$", line)
+
+        if heading_match:
+            level = len(heading_match.group(1))
+            heading_text = heading_match.group(2).strip()
+
+            # 버퍼에 내용이 있으면 먼저 저장
+            if has_content(buf):
+                save_buffer()
+
+            # 헤딩 스택 업데이트 (현재 레벨 미만만 유지 후 현재 추가)
+            heading_stack_new = {l: h for l, h in heading_stack.items() if l < level}
+            heading_stack_new[level] = heading_text
+            heading_stack.clear()
+            heading_stack.update(heading_stack_new)
+
+            # 새 버퍼 시작
             buf = [line]
+            buf_heading_level = level
         else:
             buf.append(line)
 
     # 마지막 버퍼 저장
-    if buf:
-        chunk = "\n".join(buf).strip()
-        if len(chunk) > max_len:
-            parts += textwrap.wrap(chunk, max_len, break_long_words=False, break_on_hyphens=False)
-        elif chunk:
-            parts.append(chunk)
+    save_buffer()
+
+    # min_len 미만 청크 병합
+    merged_chunks = []
+    i = 0
+    while i < len(raw_chunks):
+        chunk_text, level, parent = raw_chunks[i]
+
+        # 현재 청크가 min_len 미만이면 다음 청크와 병합 시도
+        while len(chunk_text) < min_len and i + 1 < len(raw_chunks):
+            next_text, next_level, next_parent = raw_chunks[i + 1]
+            chunk_text = chunk_text + "\n\n" + next_text
+            i += 1
+
+        merged_chunks.append((chunk_text, level, parent))
+        i += 1
+
+    # prefix 추가 및 max_len 초과 분할
+    parts = []
+    for chunk_text, level, parent in merged_chunks:
+        # prefix 추가
+        if parent:
+            chunk_text = f"[{parent}] {chunk_text}"
+
+        # max_len 초과 시 분할
+        if len(chunk_text) > max_len:
+            parts.extend(textwrap.wrap(chunk_text, max_len, break_long_words=False, break_on_hyphens=False))
+        else:
+            parts.append(chunk_text)
 
     return [p for p in parts if p.strip()]
 
@@ -173,7 +248,7 @@ def _format_block_as_markdown(block: Dict[str, Any]) -> str:
     block_type = block.get("type", "")
     text = block.get("text", "")
 
-    if not text and block_type not in ("code", "equation"):
+    if not text and block_type not in ("code", "equation", "table_row"):
         return ""
 
     # 헤딩
@@ -208,24 +283,54 @@ def _format_block_as_markdown(block: Dict[str, Any]) -> str:
         expression = block.get("expression", text)
         return f"${expression}$"
 
-    # 테이블 행
+    # 테이블 행은 _get_content_from_blocks에서 처리
     if block_type == "table_row":
-        cells = block.get("cells", [])
-        if cells:
-            return " | ".join(cells)
-        return text
+        return None  # 별도 처리 필요
 
     # 토글, 단락 등 기본
     return text
 
 
 def _get_content_from_blocks(content_blocks: List[Dict[str, Any]]) -> str:
-    """content_blocks에서 마크다운 형식으로 텍스트 추출"""
+    """content_blocks에서 마크다운 형식으로 텍스트 추출
+
+    테이블 행은 첫 번째 행을 헤더로 간주하고,
+    이후 행은 '컬럼명: 값' 형식으로 변환합니다.
+    """
     lines = []
+    table_header = None  # 테이블 헤더 (컬럼명 리스트)
+
     for block in content_blocks:
-        formatted = _format_block_as_markdown(block)
-        if formatted:
-            lines.append(formatted)
+        block_type = block.get("type", "")
+
+        # 테이블 행 처리
+        if block_type == "table_row":
+            cells = block.get("cells", [])
+            if not cells:
+                continue
+
+            if table_header is None:
+                # 첫 번째 행 = 헤더
+                table_header = cells
+            else:
+                # 데이터 행 = 컬럼명: 값 형식으로 변환
+                pairs = []
+                for i, cell in enumerate(cells):
+                    if i < len(table_header):
+                        col_name = table_header[i]
+                        pairs.append(f"{col_name}: {cell}")
+                    else:
+                        pairs.append(cell)
+                if pairs:
+                    lines.append(", ".join(pairs))
+        else:
+            # 테이블이 아닌 블록이 나오면 헤더 초기화
+            table_header = None
+
+            formatted = _format_block_as_markdown(block)
+            if formatted:
+                lines.append(formatted)
+
     return "\n".join(lines)
 
 
