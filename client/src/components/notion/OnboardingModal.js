@@ -3,17 +3,33 @@
 import { useState } from "react";
 import { useNotionStore } from "@/stores/notionStore";
 import { useNotionAuth } from "@/hooks/useNotionAuth";
+import { syncAllNotionPages } from "@/lib/notionApi";
 
 export default function OnboardingModal({ onComplete }) {
   const [step, setStep] = useState("choice"); // 'choice' | 'connecting'
   const { connect } = useNotionAuth();
-  const { completeOnboarding } = useNotionStore();
+  const completeOnboarding = useNotionStore((state) => state.completeOnboarding);
+  const accessToken = useNotionStore((state) => state.accessToken);
+  const startSync = useNotionStore((state) => state.startSync);
 
   const handleConnectNotion = async () => {
     setStep("connecting");
     try {
       await connect();
-      // OAuth 성공 후 바로 완료 (페이지 선택은 나중에)
+
+      // OAuth 성공 후 바로 전체 페이지 동기화 시작
+      const token = useNotionStore.getState().accessToken;
+      if (token) {
+        try {
+          const { taskId } = await syncAllNotionPages(token);
+          useNotionStore.getState().startSync(taskId, 0); // total은 나중에 업데이트됨
+        } catch (syncError) {
+          console.error("동기화 시작 실패:", syncError);
+          // 동기화 실패해도 온보딩은 완료 처리
+        }
+      }
+
+      // 온보딩 완료
       completeOnboarding();
       onComplete();
     } catch (error) {
@@ -48,7 +64,10 @@ export default function OnboardingModal({ onComplete }) {
             MindBridge에 오신 것을 환영합니다!
           </h2>
           <p className="mt-2 text-slate-600">
-            Notion 문서와 YouTube 영상을 연결하여 더 깊은 인사이트를 얻으세요.
+            YouTube 영상을 분석하고 AI와 대화하세요.
+          </p>
+          <p className="mt-1 text-sm text-slate-500">
+            Notion을 연결하면 모든 페이지가 자동으로 동기화됩니다.
           </p>
         </div>
 

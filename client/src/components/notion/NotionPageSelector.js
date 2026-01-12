@@ -3,9 +3,11 @@
 import { useState, useEffect } from "react";
 import { useNotionStore } from "@/stores/notionStore";
 import { useNotionPages } from "@/hooks/useNotionPages";
-import { fetchPagesContent } from "@/lib/notionApi";
+import { fetchPagesContent, syncNotionPages, syncAllNotionPages } from "@/lib/notionApi";
 
-export default function NotionPageSelector({ onComplete }) {
+const MAX_PAGES = 20; // 최대 선택 가능 페이지 수
+
+export default function NotionPageSelector({ onComplete, isOnboarding = false }) {
   const [step, setStep] = useState("choice");  // 'choice' | 'loading-all' | 'search-mode' | 'searching' | 'listing'
   const [searchMode, setSearchMode] = useState(null);  // 'title' | 'content'
   const [searchQuery, setSearchQuery] = useState("");
@@ -13,8 +15,13 @@ export default function NotionPageSelector({ onComplete }) {
 
   const { pages, isLoading, search, searchByContent, refetch } =
     useNotionPages();
-  const { selectedPages, togglePageSelection, accessToken, updatePagesContent } =
-    useNotionStore();
+
+  // 개별 selector 사용 (객체 반환 대신)
+  const selectedPages = useNotionStore((state) => state.selectedPages);
+  const togglePageSelection = useNotionStore((state) => state.togglePageSelection);
+  const accessToken = useNotionStore((state) => state.accessToken);
+  const updatePagesContent = useNotionStore((state) => state.updatePagesContent);
+  const startSync = useNotionStore((state) => state.startSync);
 
   // Step 2a: 로딩이 완료되면 자동으로 listing으로 이동
   useEffect(() => {
@@ -33,19 +40,50 @@ export default function NotionPageSelector({ onComplete }) {
     setIsFetchingContent(true);
     try {
       const pageIds = selectedPages.map((page) => page.id);
-      const result = await fetchPagesContent(accessToken, pageIds);
 
-      if (result.success && result.pages.length > 0) {
-        updatePagesContent(result.pages);
+      // 온보딩 모드일 때만 백그라운드 동기화 시작
+      if (isOnboarding) {
+        // 백그라운드 동기화 시작
+        const { taskId } = await syncNotionPages(accessToken, pageIds);
+        startSync(taskId, selectedPages.length);
+
+        // 즉시 완료 (로딩 없음)
+        onComplete();
+      } else {
+        // 기존 방식: 프론트엔드에 저장만
+        const result = await fetchPagesContent(accessToken, pageIds);
+
+        if (result.success && result.pages.length > 0) {
+          updatePagesContent(result.pages);
+        }
+
+        onComplete();
       }
-
-      onComplete();
     } catch (error) {
-      console.error("Failed to fetch pages content:", error);
-      // 에러가 발생해도 onComplete 호출 (메타데이터만 있는 상태로 진행)
+      console.error("Failed to complete:", error);
+      // 에러가 발생해도 onComplete 호출
       onComplete();
     } finally {
       setIsFetchingContent(false);
+    }
+  };
+
+  // "전체 페이지 불러오기" 핸들러 - 온보딩 모드일 때 바로 백그라운드 동기화 시작
+  const handleSyncAllPages = async () => {
+    if (isOnboarding) {
+      // 온보딩 모드: 바로 백그라운드 동기화 시작하고 모달 닫기
+      try {
+        const { taskId } = await syncAllNotionPages(accessToken);
+        startSync(taskId, 0); // total은 나중에 업데이트됨
+        onComplete();
+      } catch (error) {
+        console.error("Failed to start sync:", error);
+        onComplete(); // 에러가 발생해도 모달 닫기
+      }
+    } else {
+      // 기존 모드: 페이지 목록 표시
+      setStep("loading-all");
+      refetch();
     }
   };
 
@@ -64,29 +102,31 @@ export default function NotionPageSelector({ onComplete }) {
 
         <div className="space-y-3">
           <button
-            onClick={() => {
-              setStep("loading-all");
-              refetch();  // 전체 페이지 로드
-            }}
+            onClick={handleSyncAllPages}
             className="w-full rounded-lg border border-slate-300 bg-white p-4 text-left hover:border-blue-500 hover:bg-blue-50"
           >
             <h3 className="font-semibold text-slate-900">
               전체 페이지 불러오기
             </h3>
             <p className="mt-1 text-sm text-slate-600">
-              모든 페이지를 한번에 가져옵니다
+              {isOnboarding
+                ? "모든 페이지를 백그라운드에서 동기화합니다"
+                : "모든 페이지를 한번에 가져옵니다"}
             </p>
           </button>
 
-          <button
-            onClick={() => setStep("search-mode")}
-            className="w-full rounded-lg border border-slate-300 bg-white p-4 text-left hover:border-blue-500 hover:bg-blue-50"
-          >
-            <h3 className="font-semibold text-slate-900">검색으로 찾기</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              제목 또는 내용으로 검색합니다
-            </p>
-          </button>
+          {/* 온보딩 모드가 아닐 때만 검색 옵션 표시 */}
+          {!isOnboarding && (
+            <button
+              onClick={() => setStep("search-mode")}
+              className="w-full rounded-lg border border-slate-300 bg-white p-4 text-left hover:border-blue-500 hover:bg-blue-50"
+            >
+              <h3 className="font-semibold text-slate-900">검색으로 찾기</h3>
+              <p className="mt-1 text-sm text-slate-600">
+                제목 또는 내용으로 검색합니다
+              </p>
+            </button>
+          )}
         </div>
 
         <button
@@ -102,11 +142,22 @@ export default function NotionPageSelector({ onComplete }) {
   // Step 2a: 전체 로딩
   if (step === "loading-all") {
     return (
-      <div className="flex min-h-[300px] items-center justify-center">
+      <div className="flex min-h-[300px] flex-col items-center justify-center">
         <div className="text-center">
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
           <p className="mt-4 text-slate-600">페이지를 불러오는 중...</p>
+          {pages.length > 0 && (
+            <p className="mt-2 text-sm text-slate-500">
+              {pages.length}개 페이지 발견
+            </p>
+          )}
         </div>
+        <button
+          onClick={onComplete}
+          className="mt-6 text-sm text-slate-500 underline hover:text-slate-700"
+        >
+          나중에 선택하기
+        </button>
       </div>
     );
   }
@@ -223,15 +274,20 @@ export default function NotionPageSelector({ onComplete }) {
         <PageList pages={pages} isLoading={isLoading} />
 
         {/* 완료 버튼 */}
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-slate-500">
+            {pages.length}개 페이지 중 {selectedPages.length}개 선택됨
+          </p>
           <button
             onClick={handleComplete}
             disabled={isFetchingContent}
             className="rounded-lg bg-blue-600 px-6 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {isFetchingContent
-              ? "내용 불러오는 중..."
-              : `완료 (${selectedPages.length}개 선택)`}
+              ? "동기화 시작 중..."
+              : selectedPages.length > 0
+              ? `시작하기 (${selectedPages.length}개)`
+              : "건너뛰기"}
           </button>
         </div>
 
@@ -256,6 +312,12 @@ export default function NotionPageSelector({ onComplete }) {
           <p className="mt-2 text-slate-600">
             연결할 Notion 페이지를 선택하세요
           </p>
+          <div className="mt-2 flex items-center gap-2">
+            <div className="h-2 w-2 rounded-full bg-green-600" />
+            <p className="text-sm text-green-700">
+              {pages.length}개 페이지 불러옴
+            </p>
+          </div>
         </div>
 
         <PageList pages={pages} isLoading={isLoading} />
@@ -293,7 +355,12 @@ export default function NotionPageSelector({ onComplete }) {
 
 // 페이지 목록 컴포넌트 (재사용)
 function PageList({ pages, isLoading }) {
-  const { selectedPages, togglePageSelection } = useNotionStore();
+  // 개별 selector 사용 (객체 반환 대신)
+  const selectedPages = useNotionStore((state) => state.selectedPages);
+  const togglePageSelection = useNotionStore((state) => state.togglePageSelection);
+
+  // 경고 배너 표시
+  const showWarning = selectedPages.length >= MAX_PAGES;
 
   if (isLoading) {
     return (
@@ -315,19 +382,37 @@ function PageList({ pages, isLoading }) {
   }
 
   return (
-    <div className="max-h-96 space-y-2 overflow-y-auto">
-      {pages.map((page) => {
-        const isSelected = selectedPages.some((p) => p.id === page.id);
-        return (
-          <button
-            key={page.id}
-            onClick={() => togglePageSelection(page)}
-            className={`w-full rounded-lg border p-4 text-left transition-colors ${
-              isSelected
-                ? "border-blue-500 bg-blue-50"
-                : "border-slate-200 bg-white hover:border-slate-300"
-            }`}
-          >
+    <>
+      {showWarning && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
+          <p className="text-sm text-amber-800">
+            ⚠️ 최대 {MAX_PAGES}개 페이지까지 선택할 수 있습니다.
+          </p>
+        </div>
+      )}
+
+      <div className="max-h-96 space-y-2 overflow-y-auto">
+        {pages.map((page) => {
+          const isSelected = selectedPages.some((p) => p.id === page.id);
+          const isDisabled = !isSelected && selectedPages.length >= MAX_PAGES;
+
+          return (
+            <button
+              key={page.id}
+              onClick={() => {
+                if (!isDisabled) {
+                  togglePageSelection(page);
+                }
+              }}
+              disabled={isDisabled}
+              className={`w-full rounded-lg border p-4 text-left transition-colors ${
+                isSelected
+                  ? "border-blue-500 bg-blue-50"
+                  : isDisabled
+                  ? "cursor-not-allowed border-slate-200 bg-slate-50 opacity-50"
+                  : "border-slate-200 bg-white hover:border-slate-300"
+              }`}
+            >
             <div className="flex items-start justify-between">
               <div className="flex-1">
                 <h3 className="font-medium text-slate-900">{page.title}</h3>
@@ -359,9 +444,10 @@ function PageList({ pages, isLoading }) {
                 )}
               </div>
             </div>
-          </button>
-        );
-      })}
-    </div>
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }

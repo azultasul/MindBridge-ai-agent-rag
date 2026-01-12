@@ -9,8 +9,12 @@ import {
 } from "@/lib/notionApi";
 
 export function useNotionPages() {
+  // 개별 selector 사용 (객체 반환 대신)
   const accessToken = useNotionStore((state) => state.accessToken);
-  const { availablePages, setAvailablePages, setLoadingPages, setError } = useNotionStore();
+  const availablePages = useNotionStore((state) => state.availablePages);
+  const setAvailablePages = useNotionStore((state) => state.setAvailablePages);
+  const setLoadingPages = useNotionStore((state) => state.setLoadingPages);
+  const setError = useNotionStore((state) => state.setError);
 
   // 페이지 목록 가져오기 (자동 실행 - 메타데이터만)
   const { isLoading, refetch } = useQuery({

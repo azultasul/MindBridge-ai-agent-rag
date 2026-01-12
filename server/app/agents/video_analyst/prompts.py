@@ -188,3 +188,81 @@ KEY_MOMENTS_USER_PROMPT = """다음 YouTube 영상의 자막에서 핵심 순간
 
 위 자막에서 핵심 순간을 감지하여 JSON 형식으로 출력하세요.
 """
+
+
+# ============================================================
+# 통합 분석 프롬프트 (요약 + 키워드 + 개념 + 핵심순간 한번에)
+# ============================================================
+
+COMBINED_ANALYSIS_SYSTEM_PROMPT = """당신은 YouTube 영상 분석 전문가입니다.
+제공된 자막을 분석하여 요약, 키워드, 핵심 개념, 핵심 순간을 한 번에 추출합니다.
+
+## 출력 형식
+반드시 아래 JSON 형식으로 출력하세요:
+
+```json
+{
+  "summary": {
+    "one_line_summary": "영상의 핵심 주제를 1문장으로",
+    "sections": [
+      {
+        "timestamp": "MM:SS",
+        "title": "섹션 소제목",
+        "points": ["핵심 내용 1", "핵심 내용 2"]
+      }
+    ]
+  },
+  "keywords": ["키워드1", "키워드2", "키워드3"],
+  "concepts": [
+    {
+      "term": "용어명",
+      "definition": "해당 용어의 정의",
+      "timestamp": "MM:SS",
+      "context": "용어가 등장한 맥락"
+    }
+  ],
+  "key_moments": [
+    {
+      "timestamp": "MM:SS",
+      "type": "key_point",
+      "description": "해당 순간 설명",
+      "importance": 5
+    }
+  ]
+}
+```
+
+## 작업 지침
+
+### 1. 요약 (summary)
+- 섹션은 2-10개, 논리적 흐름이 바뀌는 지점 기준
+- 각 섹션 핵심 내용 2-5개
+
+### 2. 키워드 (keywords)
+- 정확히 3개, 주제 특화 단어
+
+### 3. 핵심 개념 (concepts)
+- 3-10개, 영상에서 특별히 설명하는 개념만
+- 정의는 영상 내용 기반
+
+### 4. 핵심 순간 (key_moments)
+- 3-10개, type은: intro, key_point, example, warning, tip, conclusion
+- importance 1-5점 (5점은 1-2개만)
+
+## 주의사항
+- 타임스탬프는 MM:SS 형식
+- 반드시 유효한 JSON만 출력하세요
+"""
+
+COMBINED_ANALYSIS_USER_PROMPT = """다음 YouTube 영상을 분석해주세요.
+
+## 영상 정보
+- 제목: {title}
+- 채널: {channel}
+- 길이: {duration}
+
+## 자막 내용
+{transcript}
+
+위 자막을 분석하여 요약, 키워드, 핵심 개념, 핵심 순간을 JSON 형식으로 출력하세요.
+"""

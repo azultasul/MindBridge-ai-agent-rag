@@ -1,18 +1,37 @@
-"""YouTube 영상 자막 추출 서비스."""
+"""YouTube 영상 자막 추출 서비스 (yt-dlp 기반)."""
 
+import json
 import re
+import subprocess
+import sys
 import tempfile
+import time
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
-from youtube_transcript_api import YouTubeTranscriptApi
-from youtube_transcript_api._errors import (
-    NoTranscriptFound,
-    TranscriptsDisabled,
-    VideoUnavailable,
-)
-
 from app.core.config import settings
+
+
+# Whisper 모델 캐싱 (한 번 로드 후 재사용)
+@lru_cache(maxsize=1)
+def _get_whisper_model():
+    """Whisper 모델을 로드하고 캐싱합니다."""
+    from faster_whisper import WhisperModel
+    print("  [Whisper] 모델 로딩 중 (최초 1회)...")
+    model = WhisperModel("tiny", device="cpu", compute_type="int8")
+    print("  [Whisper] 모델 로딩 완료")
+    return model
+
+
+def _get_yt_dlp_path() -> str:
+    """가상환경의 yt-dlp 경로를 반환합니다."""
+    # Python 실행 파일의 부모 디렉토리에서 yt-dlp 찾기
+    venv_bin = Path(sys.executable).parent
+    yt_dlp_path = venv_bin / "yt-dlp"
+    if yt_dlp_path.exists():
+        return str(yt_dlp_path)
+    return "yt-dlp"  # 시스템 PATH에서 찾기
 
 
 @dataclass
@@ -74,8 +93,51 @@ def extract_video_id(url: str) -> str | None:
     return None
 
 
+def _get_ffmpeg_path() -> str | None:
+    """imageio-ffmpeg의 ffmpeg 경로를 반환합니다."""
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+def _get_yt_dlp_base_args() -> list[str]:
+    """yt-dlp 기본 인자를 반환합니다 (쿠키, JS 런타임, ffmpeg, 브라우저 위장 포함)."""
+    args = [_get_yt_dlp_path()]
+
+    # 브라우저 위장 (curl_cffi 필요)
+    args.extend(["--impersonate", "chrome-131"])
+
+    # Node.js 런타임 사용 (n challenge 해결용)
+    args.extend(["--js-runtimes", "node"])
+
+    # ffmpeg 경로 설정
+    ffmpeg_path = _get_ffmpeg_path()
+    if ffmpeg_path:
+        args.extend(["--ffmpeg-location", ffmpeg_path])
+
+    # 쿠키 파일이 설정되어 있으면 추가
+    cookies_path = getattr(settings, "YOUTUBE_COOKIES_PATH", "")
+    if cookies_path:
+        # 상대경로인 경우 프로젝트 루트 기준으로 변환
+        cookies_file = Path(cookies_path)
+        if not cookies_file.is_absolute():
+            # settings 파일 위치 기준으로 프로젝트 루트 찾기
+            project_root = Path(__file__).parent.parent.parent
+            cookies_file = project_root / cookies_path
+
+        if cookies_file.exists():
+            print(f"  [yt-dlp] 쿠키 파일 사용: {cookies_file}")
+            args.extend(["--cookies", str(cookies_file)])
+        else:
+            print(f"  [yt-dlp] 쿠키 파일 없음: {cookies_file}")
+
+    return args
+
+
 def get_transcript(video_id: str) -> list[TranscriptSegment]:
-    """YouTube 영상의 자막을 가져옵니다.
+    """YouTube 영상의 자막을 가져옵니다 (yt-dlp 사용).
 
     Args:
         video_id: YouTube 영상 ID
@@ -86,42 +148,96 @@ def get_transcript(video_id: str) -> list[TranscriptSegment]:
     Raises:
         ValueError: 자막을 가져올 수 없는 경우
     """
-    try:
-        # YouTubeTranscriptApi 인스턴스 생성 (v1.x 이상)
-        ytt_api = YouTubeTranscriptApi()
+    start_time = time.time()
+    print(f"  [자막] yt-dlp로 자막 다운로드 시도...")
 
-        # 한국어 자막 우선, 없으면 영어
+    with tempfile.TemporaryDirectory() as tmpdir:
+        output_path = Path(tmpdir) / "subtitle"
+
+        # yt-dlp 기본 인자 (쿠키 포함)
+        base_args = _get_yt_dlp_base_args()
+
+        # yt-dlp로 자막 다운로드 시도 (1회만, 실패 시 바로 Whisper)
         try:
-            raw_transcript = ytt_api.fetch(video_id, languages=["ko", "en"])
-        except NoTranscriptFound:
-            # 사용 가능한 아무 자막이나 가져오기
-            transcript_list = ytt_api.list(video_id)
-            available_languages = [t.language_code for t in transcript_list]
-            if available_languages:
-                raw_transcript = ytt_api.fetch(video_id, languages=available_languages)
-            else:
-                raise NoTranscriptFound(video_id, available_languages, None)
-
-        return [
-            TranscriptSegment(
-                text=segment.text,
-                start=segment.start,
-                duration=segment.duration,
+            result = subprocess.run(
+                base_args + [
+                    "--write-subs",       # 수동 자막
+                    "--write-auto-subs",  # 자동생성 자막
+                    "--sub-langs", "ko,en,ko.*,en.*",  # 한국어/영어 모든 변형
+                    "--sub-format", "json3",
+                    "--skip-download",
+                    "-o", str(output_path / video_id),
+                    f"https://www.youtube.com/watch?v={video_id}",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
             )
-            for segment in raw_transcript
-        ]
+            print(f"  [자막] yt-dlp 완료: {time.time() - start_time:.1f}초")
+            downloaded_files = list(Path(tmpdir).glob("*"))
+            print(f"  [자막] 다운로드된 파일: {[f.name for f in downloaded_files]}")
 
-    except TranscriptsDisabled:
-        raise ValueError(f"영상 {video_id}의 자막이 비활성화되어 있습니다.")
-    except VideoUnavailable:
-        raise ValueError(f"영상 {video_id}을 찾을 수 없습니다.")
-    except NoTranscriptFound:
-        # Whisper 폴백 시도
-        return get_transcript_via_whisper(video_id)
+        except subprocess.CalledProcessError as e:
+            error_msg = e.stderr[:200] if e.stderr else 'no error message'
+            print(f"  [자막] yt-dlp 실패: {error_msg}")
+            print(f"  [자막] Whisper 폴백...")
+            return get_transcript_via_whisper(video_id)
+
+        # 다운로드된 자막 파일 찾기
+        subtitle_files = list(Path(tmpdir).glob("*.json3"))
+        if not subtitle_files:
+            # 자막이 없으면 Whisper 폴백
+            print(f"  [자막] 자막 파일 없음, Whisper 폴백...")
+            return get_transcript_via_whisper(video_id)
+
+        # 한국어 우선, 없으면 영어
+        subtitle_file = None
+        for lang in ["ko", "en"]:
+            for f in subtitle_files:
+                if lang in f.name.lower():
+                    subtitle_file = f
+                    break
+            if subtitle_file:
+                break
+
+        if not subtitle_file:
+            subtitle_file = subtitle_files[0]
+
+        # JSON3 파싱
+        try:
+            with open(subtitle_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (json.JSONDecodeError, IOError):
+            return get_transcript_via_whisper(video_id)
+
+        segments = []
+        for event in data.get("events", []):
+            if "segs" not in event:
+                continue
+
+            text = "".join(seg.get("utf8", "") for seg in event["segs"]).strip()
+            if not text or text == "\n":
+                continue
+
+            start_ms = event.get("tStartMs", 0)
+            duration_ms = event.get("dDurationMs", 0)
+
+            segments.append(
+                TranscriptSegment(
+                    text=text,
+                    start=start_ms / 1000.0,
+                    duration=duration_ms / 1000.0,
+                )
+            )
+
+        if not segments:
+            return get_transcript_via_whisper(video_id)
+
+        return segments
 
 
 def get_transcript_via_whisper(video_id: str) -> list[TranscriptSegment]:
-    """Whisper API를 사용하여 자막을 생성합니다.
+    """로컬 Whisper (faster-whisper)를 사용하여 자막을 생성합니다.
 
     Args:
         video_id: YouTube 영상 ID
@@ -132,29 +248,31 @@ def get_transcript_via_whisper(video_id: str) -> list[TranscriptSegment]:
     Raises:
         ValueError: 오디오 추출 또는 STT 실패 시
     """
-    import subprocess
-    from openai import OpenAI
-
-    client = OpenAI(api_key=settings.OPENAI_API_KEY)
+    total_start = time.time()
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        audio_path = Path(tmpdir) / "audio.mp3"
+        audio_path = Path(tmpdir) / "audio"
 
-        # yt-dlp로 오디오 다운로드
+        # yt-dlp 기본 인자 (쿠키 포함)
+        base_args = _get_yt_dlp_base_args()
+
+        # yt-dlp로 오디오 다운로드 (음성 인식용 최적화)
+        download_start = time.time()
+        print(f"  [Whisper] 오디오 다운로드 중...")
         try:
             subprocess.run(
-                [
-                    "yt-dlp",
+                base_args + [
                     "-x",
-                    "--audio-format",
-                    "mp3",
-                    "-o",
-                    str(audio_path),
+                    "--audio-format", "mp3",
+                    "--audio-quality", "9",  # 최저 품질 (음성 인식에는 충분)
+                    "--postprocessor-args", "ffmpeg:-ac 1 -ar 16000",  # 모노, 16kHz (Whisper 최적)
+                    "-o", str(audio_path),
                     f"https://www.youtube.com/watch?v={video_id}",
                 ],
                 check=True,
                 capture_output=True,
             )
+            print(f"  [Whisper] 오디오 다운로드 완료: {time.time() - download_start:.1f}초")
         except subprocess.CalledProcessError as e:
             raise ValueError(f"오디오 다운로드 실패: {e.stderr.decode()}")
 
@@ -165,28 +283,32 @@ def get_transcript_via_whisper(video_id: str) -> list[TranscriptSegment]:
 
         actual_audio_path = audio_files[0]
 
-        # Whisper API로 STT
+        # faster-whisper로 STT (캐싱된 모델 사용)
+        stt_start = time.time()
+        print(f"  [Whisper] 음성인식 중 (tiny 모델, 캐싱됨)...")
         try:
-            with open(actual_audio_path, "rb") as audio_file:
-                response = client.audio.transcriptions.create(
-                    model="whisper-1",
-                    file=audio_file,
-                    response_format="verbose_json",
-                    timestamp_granularities=["segment"],
-                )
+            model = _get_whisper_model()
+            result_segments, _ = model.transcribe(
+                str(actual_audio_path),
+                language="ko",
+                vad_filter=True,  # 음성 구간만 처리
+                beam_size=1,      # 빠른 디코딩
+            )
         except Exception as e:
             raise ValueError(f"Whisper STT 실패: {e}")
 
         segments = []
-        for segment in response.segments:
+        for segment in result_segments:
             segments.append(
                 TranscriptSegment(
-                    text=segment["text"].strip(),
-                    start=segment["start"],
-                    duration=segment["end"] - segment["start"],
+                    text=segment.text.strip(),
+                    start=segment.start,
+                    duration=segment.end - segment.start,
                 )
             )
 
+        print(f"  [Whisper] 음성인식 완료: {time.time() - stt_start:.1f}초")
+        print(f"  [Whisper] 총 소요: {time.time() - total_start:.1f}초")
         return segments
 
 
@@ -195,15 +317,15 @@ def get_video_metadata(video_id: str) -> VideoMetadata:
 
     yt-dlp를 사용하여 메타데이터를 추출합니다.
     """
-    import subprocess
-    import json
+    # yt-dlp 기본 인자 (쿠키 포함)
+    base_args = _get_yt_dlp_base_args()
 
     try:
         result = subprocess.run(
-            [
-                "yt-dlp",
+            base_args + [
                 "-j",  # JSON 출력
                 "--no-download",
+                "--js-runtimes", "node",  # Use Node.js for JavaScript extraction
                 f"https://www.youtube.com/watch?v={video_id}",
             ],
             check=True,

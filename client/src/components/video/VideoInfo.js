@@ -9,9 +9,14 @@ export default function VideoInfo() {
   if (isAnalyzing) {
     return (
       <div className="rounded-lg border border-slate-200 bg-white p-6">
-        <div className="flex items-center gap-3">
-          <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-          <span className="text-slate-600">영상을 분석하고 있습니다...</span>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+            <span className="text-slate-600">영상을 분석하고 있습니다...</span>
+          </div>
+          <p className="text-sm text-slate-500">
+            자막 추출 및 AI 분석에 2~4분이 소요됩니다. 잠시만 기다려주세요.
+          </p>
         </div>
       </div>
     );

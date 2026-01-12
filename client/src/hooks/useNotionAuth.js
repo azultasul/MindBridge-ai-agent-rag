@@ -5,7 +5,10 @@ import { useNotionStore } from "@/stores/notionStore";
 import { getNotionAuthUrl } from "@/lib/notionApi";
 
 export function useNotionAuth() {
-  const { setConnection, disconnect, setError } = useNotionStore();
+  // 개별 selector 사용 (객체 반환 대신)
+  const setConnection = useNotionStore((state) => state.setConnection);
+  const disconnect = useNotionStore((state) => state.disconnect);
+  const setError = useNotionStore((state) => state.setError);
   const isConnected = useNotionStore((state) => state.isConnected);
   const workspaceInfo = useNotionStore((state) => state.workspaceInfo);
 

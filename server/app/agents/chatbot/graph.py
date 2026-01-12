@@ -57,12 +57,12 @@ def search_relevant_segments(
     Returns:
         검색 결과 리스트 (텍스트, 타임스탬프, 링크 포함)
     """
-    from app.services.vector_store import TranscriptVectorStore
+    from app.services.vector_store import VectorStore
 
     print(f"\n[RAG Search] Called with query='{query}', video_id='{video_id}'")
 
     try:
-        vector_store = TranscriptVectorStore()
+        vector_store = VectorStore()
         results = vector_store.search_by_query(
             query=query,
             video_id=video_id,
