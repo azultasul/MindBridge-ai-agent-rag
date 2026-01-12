@@ -23,6 +23,8 @@ from app.agents.video_analyst.prompts import (
     CONCEPT_EXTRACTION_USER_PROMPT,
     KEY_MOMENTS_SYSTEM_PROMPT,
     KEY_MOMENTS_USER_PROMPT,
+    COMBINED_ANALYSIS_SYSTEM_PROMPT,
+    COMBINED_ANALYSIS_USER_PROMPT,
 )
 
 
@@ -242,6 +244,50 @@ def detect_key_moments(
 
     result = extract_json_from_response(response.content)
     return result.get("key_moments", [])
+
+
+def analyze_video_combined(
+    title: str,
+    channel: str,
+    duration: int,
+    transcript: str,
+) -> dict:
+    """영상을 한 번에 분석합니다 (요약 + 키워드 + 개념 + 핵심순간).
+
+    Args:
+        title: 영상 제목
+        channel: 채널명
+        duration: 영상 길이 (초)
+        transcript: 자막 텍스트
+
+    Returns:
+        통합 분석 결과 딕셔너리
+    """
+    llm = get_llm()
+
+    duration_str = format_timestamp(duration)
+
+    user_message = COMBINED_ANALYSIS_USER_PROMPT.format(
+        title=title,
+        channel=channel,
+        duration=duration_str,
+        transcript=transcript[:15000],  # 토큰 제한
+    )
+
+    response = llm.invoke([
+        {"role": "system", "content": COMBINED_ANALYSIS_SYSTEM_PROMPT},
+        {"role": "user", "content": user_message},
+    ])
+
+    result = extract_json_from_response(response.content)
+
+    # 결과 검증 및 기본값 설정
+    return {
+        "summary": result.get("summary", {"one_line_summary": "", "sections": []}),
+        "keywords": result.get("keywords", []),
+        "concepts": result.get("concepts", []),
+        "key_moments": result.get("key_moments", []),
+    }
 
 
 # LangGraph에서 사용할 도구 리스트
