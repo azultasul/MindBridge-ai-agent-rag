@@ -3,7 +3,8 @@
 import { useAnalysisStore } from "@/stores/analysisStore";
 
 export default function VideoInfo() {
-  const { metadata, summary, keywords, isAnalyzing, error } = useAnalysisStore();
+  const { metadata, summary, keywords, isAnalyzing, error } =
+    useAnalysisStore();
 
   if (isAnalyzing) {
     return (
@@ -39,7 +40,9 @@ export default function VideoInfo() {
     const secs = seconds % 60;
 
     if (hrs > 0) {
-      return `${hrs}:${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+      return `${hrs}:${mins.toString().padStart(2, "0")}:${secs
+        .toString()
+        .padStart(2, "0")}`;
     }
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
@@ -48,30 +51,14 @@ export default function VideoInfo() {
     <div className="space-y-4">
       {/* 메타데이터 */}
       <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <div className="flex gap-4">
-          <a
-            href={`https://youtu.be/${metadata.video_id}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group relative block flex-shrink-0"
-          >
-            <img
-              src={metadata.thumbnail_url}
-              alt={metadata.title}
-              className="h-24 w-40 rounded object-cover transition-opacity group-hover:opacity-75"
-            />
-            <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
-              <div className="rounded-full bg-red-600 p-2">
-                <svg
-                  className="h-6 w-6 text-white"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-              </div>
-            </div>
-          </a>
+        <div className="sm:flex sm:gap-4">
+          <iframe
+            src={`https://www.youtube.com/embed/${metadata.video_id}`}
+            title={metadata.title}
+            className="h-[135px] w-60 flex-shrink-0 rounded"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
           <div className="flex-1">
             <h3 className="font-medium text-slate-900">{metadata.title}</h3>
             <p className="mt-1 text-sm text-slate-600">{metadata.channel}</p>
@@ -85,7 +72,9 @@ export default function VideoInfo() {
       {/* 키워드 */}
       {keywords?.length > 0 && (
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <h4 className="mb-2 text-sm font-medium text-slate-700">핵심 키워드</h4>
+          <h4 className="mb-2 text-sm font-medium text-slate-700">
+            핵심 키워드
+          </h4>
           <div className="flex flex-wrap gap-2">
             {keywords.map((keyword, idx) => (
               <span
