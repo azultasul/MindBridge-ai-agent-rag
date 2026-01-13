@@ -115,8 +115,9 @@ def summarize_dialogue_tool(conversation: str, topics: str) -> str:
 
 ## 출력 형식 (JSON)
 {{
+    "page_title": "대화 내용을 요약하는 짧은 한 문장 (10-20자, '~함' 또는 명사로 끝남, 예: 'React 상태관리 방법 논의', 'Python 에러 해결함')",
     "title": "대화 전체를 대표하는 간결한 제목",
-    "overall_summary": "전체 대화의 핵심을 3-6문장으로 요약",
+    "overall_summary": "전체 대화의 핵심을 2-3문장으로 요약",
     "keywords": ["핵심키워드1", "핵심키워드2", "핵심키워드3"],
     "summaries": [
         {{

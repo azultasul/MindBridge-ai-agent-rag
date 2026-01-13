@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useNotionStore } from "@/stores/notionStore";
 import {
   fetchNotionDatabases,
@@ -178,6 +179,7 @@ export default function DatabaseSelectModal({
 
   const renderPropertyInput = (prop) => {
     const value = propertyValues[prop.name];
+    const inputClass = "w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50";
 
     switch (prop.type) {
       case "rich_text":
@@ -189,7 +191,7 @@ export default function DatabaseSelectModal({
             type={prop.type === "email" ? "email" : prop.type === "url" ? "url" : "text"}
             value={value || ""}
             onChange={(e) => handlePropertyChange(prop.name, e.target.value)}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+            className={inputClass}
             placeholder={`${prop.name} 입력...`}
           />
         );
@@ -200,7 +202,7 @@ export default function DatabaseSelectModal({
             type="number"
             value={value || ""}
             onChange={(e) => handlePropertyChange(prop.name, e.target.value)}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+            className={inputClass}
             placeholder="0"
           />
         );
@@ -211,7 +213,7 @@ export default function DatabaseSelectModal({
             type="date"
             value={value || ""}
             onChange={(e) => handlePropertyChange(prop.name, e.target.value)}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+            className={inputClass}
           />
         );
 
@@ -222,9 +224,9 @@ export default function DatabaseSelectModal({
               type="checkbox"
               checked={value || false}
               onChange={(e) => handlePropertyChange(prop.name, e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              className="h-4 w-4 rounded border-white/20 bg-white/10 text-violet-500 focus:ring-violet-500 focus:ring-offset-0"
             />
-            <span className="text-sm text-slate-600">체크</span>
+            <span className="text-sm text-slate-300">체크</span>
           </label>
         );
 
@@ -234,11 +236,11 @@ export default function DatabaseSelectModal({
           <select
             value={value || ""}
             onChange={(e) => handlePropertyChange(prop.name, e.target.value)}
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+            className={inputClass}
           >
-            <option value="">선택...</option>
+            <option value="" className="bg-slate-900 text-slate-400">선택...</option>
             {prop.options?.map((opt) => (
-              <option key={opt.name} value={opt.name}>
+              <option key={opt.name} value={opt.name} className="bg-slate-900 text-white">
                 {opt.name}
               </option>
             ))}
@@ -257,8 +259,8 @@ export default function DatabaseSelectModal({
                   onClick={() => handleMultiSelectToggle(prop.name, opt.name)}
                   className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     isSelected
-                      ? "bg-blue-100 text-blue-700 ring-1 ring-blue-300"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      ? "bg-gradient-to-r from-blue-500/30 to-violet-600/30 text-white ring-1 ring-violet-500/50"
+                      : "bg-white/10 text-slate-300 hover:bg-white/20"
                   }`}
                 >
                   {opt.name}
@@ -266,7 +268,7 @@ export default function DatabaseSelectModal({
               );
             })}
             {(!prop.options || prop.options.length === 0) && (
-              <span className="text-xs text-slate-400">옵션 없음</span>
+              <span className="text-xs text-slate-500">옵션 없음</span>
             )}
           </div>
         );
@@ -278,21 +280,24 @@ export default function DatabaseSelectModal({
 
   if (!isOpen) return null;
 
-  return (
+  // 서버사이드 렌더링 체크
+  if (typeof document === "undefined") return null;
+
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[80vh] overflow-hidden rounded-lg bg-white shadow-xl flex flex-col"
+        className="mx-4 w-full max-w-lg max-h-[80vh] overflow-hidden rounded-2xl border border-white/10 bg-black/95 shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 헤더 */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <h2 className="text-lg font-semibold text-slate-900">Notion에 저장</h2>
+        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+          <h2 className="text-lg font-semibold text-white">Notion에 저장</h2>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600"
+            className="text-slate-400 hover:text-white transition-colors"
           >
             <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -304,7 +309,7 @@ export default function DatabaseSelectModal({
         <div className="flex-1 overflow-y-auto px-6 py-4">
           {/* 에러 메시지 */}
           {error && (
-            <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+            <div className="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400">
               {error}
             </div>
           )}
@@ -312,18 +317,18 @@ export default function DatabaseSelectModal({
           {/* 로딩 */}
           {isLoading ? (
             <div className="flex items-center justify-center py-8">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600" />
-              <span className="ml-2 text-sm text-slate-500">데이터베이스 로딩 중...</span>
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-violet-500" />
+              <span className="ml-2 text-sm text-slate-400">데이터베이스 로딩 중...</span>
             </div>
           ) : (
             <>
               {/* 데이터베이스 선택 */}
               <div className="mb-4">
-                <label className="mb-2 block text-sm font-medium text-slate-700">
+                <label className="mb-2 block text-sm font-medium text-slate-300">
                   저장할 데이터베이스
                 </label>
                 {databases.length === 0 ? (
-                  <p className="text-sm text-slate-500">
+                  <p className="text-sm text-slate-400">
                     접근 가능한 데이터베이스가 없습니다.
                     <br />
                     Notion에서 Integration 권한을 확인해주세요.
@@ -332,11 +337,11 @@ export default function DatabaseSelectModal({
                   <select
                     value={selectedDatabaseId || ""}
                     onChange={(e) => selectDatabase(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+                    className="w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/50"
                   >
-                    <option value="">데이터베이스 선택...</option>
+                    <option value="" className="bg-slate-900 text-slate-400">데이터베이스 선택...</option>
                     {databases.map((db) => (
-                      <option key={db.id} value={db.id}>
+                      <option key={db.id} value={db.id} className="bg-slate-900 text-white">
                         {db.title || "무제"}
                       </option>
                     ))}
@@ -346,10 +351,10 @@ export default function DatabaseSelectModal({
 
               {/* 페이지 제목 */}
               <div className="mb-4">
-                <label className="mb-1 block text-sm font-medium text-slate-700">
+                <label className="mb-1 block text-sm font-medium text-slate-300">
                   페이지 제목
                 </label>
-                <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-300">
                   {title}
                 </div>
               </div>
@@ -359,20 +364,20 @@ export default function DatabaseSelectModal({
                 <>
                   {isLoadingSchema ? (
                     <div className="flex items-center py-4">
-                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600" />
-                      <span className="ml-2 text-sm text-slate-500">속성 로딩 중...</span>
+                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-violet-500" />
+                      <span className="ml-2 text-sm text-slate-400">속성 로딩 중...</span>
                     </div>
                   ) : schema.length > 0 ? (
                     <div className="space-y-4">
-                      <div className="border-t border-slate-200 pt-4">
-                        <h3 className="mb-3 text-sm font-medium text-slate-700">
+                      <div className="border-t border-white/10 pt-4">
+                        <h3 className="mb-3 text-sm font-medium text-slate-300">
                           속성 설정 (선택사항)
                         </h3>
                         {schema.map((prop) => (
                           <div key={prop.id} className="mb-3">
-                            <label className="mb-1 block text-xs font-medium text-slate-500">
+                            <label className="mb-1 block text-xs font-medium text-slate-400">
                               {prop.name}
-                              <span className="ml-1 text-slate-400">({prop.type})</span>
+                              <span className="ml-1 text-slate-500">({prop.type})</span>
                             </label>
                             {renderPropertyInput(prop)}
                           </div>
@@ -387,17 +392,17 @@ export default function DatabaseSelectModal({
         </div>
 
         {/* 푸터 */}
-        <div className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
+        <div className="flex justify-end gap-3 border-t border-white/10 px-6 py-4">
           <button
             onClick={onClose}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
+            className="rounded-xl border border-white/20 bg-white/5 px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
           >
             취소
           </button>
           <button
             onClick={handleSave}
             disabled={isSaving || !selectedDatabaseId}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl bg-gradient-to-r from-blue-500 to-violet-600 px-4 py-2 text-sm font-medium text-white shadow-lg shadow-violet-500/20 transition-all hover:shadow-xl hover:shadow-violet-500/30 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSaving ? "저장 중..." : "저장"}
           </button>
@@ -405,4 +410,6 @@ export default function DatabaseSelectModal({
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 }

@@ -1,52 +1,52 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useAnalysisStore } from "@/stores/analysisStore";
 import { useNotionStore } from "@/stores/notionStore";
 import MessageContent from "@/components/chat/MessageContent";
 import DatabaseSelectModal from "@/components/notion/DatabaseSelectModal";
 
 export default function VideoInfo() {
-  const {
-    metadata,
-    summary,
-    summaryMarkdown,
-    isAnalyzing,
-    error,
-    seekTime,
-    clearSeekTime,
-    seekTo,
-  } = useAnalysisStore();
+  const metadata = useAnalysisStore((state) => state.metadata);
+  const summary = useAnalysisStore((state) => state.summary);
+  const summaryMarkdown = useAnalysisStore((state) => state.summaryMarkdown);
+  const isAnalyzing = useAnalysisStore((state) => state.isAnalyzing);
+  const error = useAnalysisStore((state) => state.error);
+  const seekTime = useAnalysisStore((state) => state.seekTime);
+  const clearSeekTime = useAnalysisStore((state) => state.clearSeekTime);
+  const seekTo = useAnalysisStore((state) => state.seekTo);
 
-  const { isConnected } = useNotionStore();
+  const isConnected = useNotionStore((state) => state.isConnected);
 
-  // iframe src 상태 (seekTime이 변경될 때 업데이트)
   const [iframeSrc, setIframeSrc] = useState("");
+  const [iframeKey, setIframeKey] = useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // metadata 또는 seekTime이 변경되면 iframe src 업데이트
+  // 초기 iframe src 설정
   useEffect(() => {
     if (!metadata?.video_id) return;
+    setIframeSrc(`https://www.youtube.com/embed/${metadata.video_id}?enablejsapi=1`);
+  }, [metadata?.video_id]);
 
-    let newSrc;
-    if (seekTime !== null) {
-      newSrc = `https://www.youtube.com/embed/${metadata.video_id}?start=${Math.floor(seekTime)}&autoplay=1&enablejsapi=1`;
-    } else {
-      newSrc = `https://www.youtube.com/embed/${metadata.video_id}?enablejsapi=1`;
-    }
+  // 타임스탬프 클릭 시 영상 이동
+  useEffect(() => {
+    if (!metadata?.video_id || seekTime === null) return;
 
-    // 비동기로 상태 업데이트하여 cascading render 방지
-    const timeoutId = setTimeout(() => {
-      setIframeSrc(newSrc);
-      if (seekTime !== null) {
-        clearSeekTime();
-      }
-    }, 0);
+    const newSrc = `https://www.youtube.com/embed/${metadata.video_id}?start=${Math.floor(
+      seekTime
+    )}&autoplay=1&enablejsapi=1`;
 
-    return () => clearTimeout(timeoutId);
+    setIframeSrc(newSrc);
+    setIframeKey((prev) => prev + 1);
+
+    // 다음 틱에서 clearSeekTime 호출 (무한 루프 방지)
+    const timer = setTimeout(() => {
+      clearSeekTime();
+    }, 100);
+
+    return () => clearTimeout(timer);
   }, [metadata?.video_id, seekTime, clearSeekTime]);
 
-  // 타임스탬프 문자열을 초로 변환 (MM:SS 또는 HH:MM:SS)
   const parseTimestamp = (timestamp) => {
     const parts = timestamp.split(":").map(Number);
     if (parts.length === 2) {
@@ -57,19 +57,16 @@ export default function VideoInfo() {
     return 0;
   };
 
-  // 타임스탬프 클릭 핸들러
   const handleTimestampClick = (timestamp) => {
     const seconds = parseTimestamp(timestamp);
     seekTo(seconds);
   };
 
-  // 영상 요약 저장 모달 열기
   const handleOpenSaveModal = () => {
     if (!summaryMarkdown || !metadata) return;
     setIsModalOpen(true);
   };
 
-  // 저장 성공 핸들러 - 저장된 페이지를 새 창으로 열기
   const handleSaveSuccess = (result) => {
     if (result.pageUrl) {
       window.open(result.pageUrl, "_blank");
@@ -78,14 +75,12 @@ export default function VideoInfo() {
 
   if (isAnalyzing) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-white p-6">
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-            <span className="text-slate-600">영상을 분석하고 있습니다...</span>
-          </div>
-          <p className="text-sm text-slate-500">
-            자막 추출 및 AI 분석에 2~4분이 소요됩니다. 잠시만 기다려주세요.
+      <div className="flex h-full items-center justify-center text-center text-slate-300">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-white/20 border-t-violet-500" />
+          <span className="font-semibold">영상을 분석하고 있습니다...</span>
+          <p className="text-sm text-slate-400">
+            자막 추출 및 AI 분석에 2~4분이 소요됩니다.
           </p>
         </div>
       </div>
@@ -94,98 +89,116 @@ export default function VideoInfo() {
 
   if (error) {
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-6">
-        <p className="text-red-600">{error}</p>
+      <div className="flex h-full items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/10 p-6 text-center text-red-400">
+        <p>{error}</p>
       </div>
     );
   }
 
   if (!metadata) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-slate-50 p-6 text-center text-slate-500">
-        YouTube URL을 입력하고 분석 버튼을 클릭하세요.
+      <div className="flex h-full items-center justify-center text-center text-slate-400">
+        <div className="space-y-2">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-blue-500/20 to-violet-500/20">
+            <svg
+              className="h-6 w-6 text-violet-400"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"
+              />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+          </div>
+          <p>YouTube URL을 입력하고 분석 버튼을 클릭하세요.</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex h-full flex-col gap-4">
-      {/* 메타데이터 + 영상 플레이어 */}
-      <div className="flex-shrink-0 rounded-lg border border-slate-200 bg-white p-4">
-        <div className="space-y-3">
-          <h3 className="font-medium text-slate-900">
-            {metadata.title}
-          </h3>
-          {/* 영상 플레이어 */}
-          {iframeSrc && (
+      {/* 영상 제목 및 플레이어 */}
+      <div className="flex-shrink-0 space-y-3">
+        <h3 className="truncate text-lg font-bold text-white" title={metadata.title}>{metadata.title}</h3>
+        {iframeSrc && (
+          <div className="aspect-video w-full overflow-hidden rounded-xl">
             <iframe
+              key={iframeKey}
               src={iframeSrc}
               title={metadata.title}
-              className="w-full aspect-video rounded"
+              className="h-full w-full"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
             />
-          )}
-          {/* 영상 정보 */}
-          <div className="flex gap-1 justify-between items-center">
-            <p className="mt-1 text-sm text-slate-600">{metadata.channel}</p>
-            {summaryMarkdown && (
-              <button
-                type="button"
-                onClick={handleOpenSaveModal}
-                disabled={!isConnected}
-                className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed"
-              >
-                영상 요약 저장
-              </button>
-            )}
           </div>
+        )}
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm text-slate-400">{metadata.channel}</p>
+          {summaryMarkdown && (
+            <button
+              type="button"
+              onClick={handleOpenSaveModal}
+              disabled={!isConnected}
+              className="rounded-lg border border-white/20 bg-white/5 px-3 py-1.5 text-sm text-slate-300 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              영상 요약 저장
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 요약 - 마크다운 형식 우선 (스크롤 가능) */}
-      {summaryMarkdown ? (
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-4">
+      {/* 요약 영역 */}
+      <div className="min-h-0 flex-1 overflow-y-auto pr-2">
+        {summaryMarkdown ? (
           <MessageContent content={summaryMarkdown} role="assistant" />
-        </div>
-      ) : (
-        summary && (
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-4">
-            <p className="text-sm text-slate-900">{summary.one_line_summary}</p>
-
-            {summary.sections?.length > 0 && (
-              <div className="mt-4 space-y-2">
-                {summary.sections.map((section, idx) => (
+        ) : (
+          summary && (
+            <div className="space-y-3">
+              <p className="text-slate-300">{summary.one_line_summary}</p>
+              {summary.sections?.length > 0 &&
+                summary.sections.map((section, idx) => (
                   <details key={idx} className="group">
-                    <summary className="cursor-pointer rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                    <summary className="cursor-pointer list-none rounded-lg border border-white/10 bg-white/5 p-3 font-medium text-white hover:bg-white/10">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.preventDefault();
                           handleTimestampClick(section.timestamp);
                         }}
-                        className="text-blue-600 hover:text-blue-800 hover:underline"
+                        className="font-semibold text-violet-400 hover:underline"
                       >
                         [{section.timestamp}]
                       </button>{" "}
                       {section.title}
                     </summary>
-                    <ul className="mt-2 space-y-1 pl-4">
+                    <ul className="mt-2 space-y-1.5 pl-6 text-slate-400">
                       {section.points?.map((point, pIdx) => (
-                        <li key={pIdx} className="text-sm text-slate-900">
-                          • {point}
+                        <li
+                          key={pIdx}
+                          className="before:mr-2 before:content-['•']"
+                        >
+                          {point}
                         </li>
                       ))}
                     </ul>
                   </details>
                 ))}
-              </div>
-            )}
-          </div>
-        )
-      )}
+            </div>
+          )
+        )}
+      </div>
 
-      {/* 데이터베이스 선택 모달 */}
       <DatabaseSelectModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}

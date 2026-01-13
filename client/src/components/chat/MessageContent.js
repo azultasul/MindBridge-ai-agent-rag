@@ -23,7 +23,8 @@ import { useAnalysisStore } from "@/stores/analysisStore";
  * - YouTube 타임스탬프 링크: 클릭 시 임베드 영상으로 이동
  */
 export default function MessageContent({ content, role = "assistant" }) {
-  const { metadata, seekTo } = useAnalysisStore();
+  const metadata = useAnalysisStore((state) => state.metadata);
+  const seekTo = useAnalysisStore((state) => state.seekTo);
 
   // YouTube 타임스탬프 링크인지 확인하고 초 단위 시간 추출
   const extractYouTubeTimestamp = (url) => {
@@ -79,7 +80,7 @@ export default function MessageContent({ content, role = "assistant" }) {
 
   const textColorClass = role === "user"
     ? "text-white prose-p:text-white prose-li:text-white prose-strong:text-white prose-headings:text-white"
-    : "text-slate-900 prose-p:text-slate-900 prose-li:text-slate-900 prose-strong:text-slate-900 prose-headings:text-slate-900";
+    : "text-slate-200 prose-p:text-slate-200 prose-li:text-slate-200 prose-strong:text-white prose-headings:text-white";
 
   return (
     <div className={`text-sm prose max-w-none ${textColorClass}`}>
@@ -143,39 +144,39 @@ export default function MessageContent({ content, role = "assistant" }) {
           },
           // 목록 스타일
           ul: ({ node, children, ...props }) => (
-            <ul className={`list-disc ml-4 my-2 space-y-1 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
+            <ul className={`list-disc ml-4 my-2 space-y-1 ${role === "user" ? "text-white" : "text-slate-200"}`} {...props}>
               {children}
             </ul>
           ),
           ol: ({ node, children, ...props }) => (
-            <ol className={`list-decimal ml-4 my-2 space-y-1 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
+            <ol className={`list-decimal ml-4 my-2 space-y-1 ${role === "user" ? "text-white" : "text-slate-200"}`} {...props}>
               {children}
             </ol>
           ),
           li: ({ node, children, ...props }) => (
-            <li className={`text-sm ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
+            <li className={`text-sm ${role === "user" ? "text-white" : "text-slate-200"}`} {...props}>
               {children}
             </li>
           ),
           // 헤딩 스타일
           h1: ({ node, children, ...props }) => (
-            <h1 className={`text-lg font-bold mb-2 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
+            <h1 className={`text-lg font-bold mb-2 ${role === "user" ? "text-white" : "text-slate-200"}`} {...props}>
               {children}
             </h1>
           ),
           h2: ({ node, children, ...props }) => (
-            <h2 className={`text-base font-bold mt-3 mb-2 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
+            <h2 className={`text-base font-bold mt-3 mb-2 ${role === "user" ? "text-white" : "text-slate-200"}`} {...props}>
               {children}
             </h2>
           ),
           h3: ({ node, children, ...props }) => (
-            <h3 className={`text-sm font-bold mt-2 mb-1 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
+            <h3 className={`text-sm font-bold mt-2 mb-1 ${role === "user" ? "text-white" : "text-slate-200"}`} {...props}>
               {children}
             </h3>
           ),
           // 단락 스타일
           p: ({ node, children, ...props }) => (
-            <p className={`mb-2 last:mb-0 ${role === "user" ? "text-white" : "text-slate-900"}`} {...props}>
+            <p className={`mb-2 last:mb-0 ${role === "user" ? "text-white" : "text-slate-200"}`} {...props}>
               {children}
             </p>
           ),
