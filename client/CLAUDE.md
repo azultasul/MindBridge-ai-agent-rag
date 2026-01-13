@@ -74,7 +74,8 @@ stores/analysisStore.js         # 상태 관리
 ### URL 입력 컴포넌트 (`UrlInput.js`)
 
 ```javascript
-const YOUTUBE_REGEX = /^(https?:\/\/)?(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)[\w-]+/;
+const YOUTUBE_REGEX =
+  /^(https?:\/\/)?(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)[\w-]+/;
 
 export default function UrlInput() {
   const [url, setUrl] = useState("");
@@ -125,13 +126,14 @@ export const useAnalysisStore = create((set) => ({
   error: null,
 
   startAnalysis: () => set({ isAnalyzing: true, error: null }),
-  setAnalysisResult: (result) => set({
-    isAnalyzing: false,
-    metadata: result.metadata,
-    summary: result.summary,
-    keywords: result.keywords,
-    transcriptChunks: result.transcript_chunks,
-  }),
+  setAnalysisResult: (result) =>
+    set({
+      isAnalyzing: false,
+      metadata: result.metadata,
+      summary: result.summary,
+      keywords: result.keywords,
+      transcriptChunks: result.transcript_chunks,
+    }),
   setError: (error) => set({ isAnalyzing: false, error }),
 
   // 챗봇용 컨텍스트 생성
@@ -139,9 +141,10 @@ export const useAnalysisStore = create((set) => ({
     const state = useAnalysisStore.getState();
     if (!state.metadata) return null;
 
-    const transcript = state.transcriptChunks
-      ?.map((chunk) => `[${formatTimestamp(chunk.start)}] ${chunk.text}`)
-      .join("\n") || "";
+    const transcript =
+      state.transcriptChunks
+        ?.map((chunk) => `[${formatTimestamp(chunk.start)}] ${chunk.text}`)
+        .join("\n") || "";
 
     return {
       video_title: state.metadata.title,
@@ -203,7 +206,11 @@ export default function ChatWindow() {
       {/* 헤더 */}
       <div className="border-b px-4 py-3">
         <h3>AI 챗봇</h3>
-        <p>{metadata ? `"${metadata.title}" 영상에 대해 질문하세요` : "영상을 분석하면 질문할 수 있습니다"}</p>
+        <p>
+          {metadata
+            ? `"${metadata.title}" 영상에 대해 질문하세요`
+            : "영상을 분석하면 질문할 수 있습니다"}
+        </p>
       </div>
 
       {/* 메시지 영역 */}
@@ -242,7 +249,9 @@ export default function ChatInput() {
       <input
         value={input}
         onChange={(e) => setInput(e.target.value)}
-        placeholder={metadata ? "메시지를 입력하세요..." : "먼저 영상을 분석해주세요"}
+        placeholder={
+          metadata ? "메시지를 입력하세요..." : "먼저 영상을 분석해주세요"
+        }
         disabled={disabled}
       />
       <button type="submit" disabled={disabled || !input.trim()}>
@@ -290,30 +299,33 @@ export function useChat() {
     setStreaming,
   } = useChatStore();
 
-  const sendMessage = useCallback(async (message) => {
-    // 사용자 메시지 추가
-    addMessage({ role: "user", content: message });
+  const sendMessage = useCallback(
+    async (message) => {
+      // 사용자 메시지 추가
+      addMessage({ role: "user", content: message });
 
-    // 빈 AI 응답 추가 (스트리밍용)
-    addMessage({ role: "assistant", content: "" });
+      // 빈 AI 응답 추가 (스트리밍용)
+      addMessage({ role: "assistant", content: "" });
 
-    setStreaming(true);
+      setStreaming(true);
 
-    try {
-      const videoContext = useAnalysisStore.getState().getVideoContext();
-      const history = messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
+      try {
+        const videoContext = useAnalysisStore.getState().getVideoContext();
+        const history = messages.map((m) => ({
+          role: m.role,
+          content: m.content,
+        }));
 
-      // SSE 스트리밍 호출
-      await streamChatMessage(message, videoContext, history, (chunk) => {
-        appendToLastMessage(chunk);
-      });
-    } finally {
-      setStreaming(false);
-    }
-  }, [messages]);
+        // SSE 스트리밍 호출
+        await streamChatMessage(message, videoContext, history, (chunk) => {
+          appendToLastMessage(chunk);
+        });
+      } finally {
+        setStreaming(false);
+      }
+    },
+    [messages]
+  );
 
   return { sendMessage, isStreaming };
 }
@@ -322,7 +334,12 @@ export function useChat() {
 ### API 클라이언트 - 스트리밍 (`lib/api.js`)
 
 ```javascript
-export async function streamChatMessage(message, videoContext, chatHistory, onChunk) {
+export async function streamChatMessage(
+  message,
+  videoContext,
+  chatHistory,
+  onChunk
+) {
   const res = await fetch(`${API_BASE}/api/v1/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -370,7 +387,6 @@ export default function Home() {
       {/* 헤더 */}
       <header className="border-b bg-white">
         <h1>MindBridge</h1>
-        <p>YouTube 영상을 분석하고 AI와 대화하세요</p>
       </header>
 
       {/* 메인 컨텐츠 */}
@@ -420,7 +436,7 @@ export default function Home() {
 입력 필드는 명시적으로 텍스트 색상을 지정해야 합니다:
 
 ```javascript
-className="... text-slate-900 bg-white placeholder:text-slate-400"
+className = "... text-slate-900 bg-white placeholder:text-slate-400";
 ```
 
 - `text-slate-900`: 입력 텍스트 색상 (검정)

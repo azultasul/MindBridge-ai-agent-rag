@@ -46,13 +46,18 @@ def summarize_dialogue(request: DialogueSummaryRequest):
     markdown = result.get("markdown", "")
     summary_json = result.get("summary", "{}")
 
-    # topics와 overall_summary 추출
+    # topics, overall_summary, page_title 추출
     topics = []
     overall_summary = ""
+    page_title = ""
     try:
         summary_data = json.loads(summary_json)
         topics = [s["topic"] for s in summary_data.get("summaries", [])]
         overall_summary = summary_data.get("overall_summary", "")
+        page_title = summary_data.get("page_title", "")
+        # page_title이 없으면 title 사용
+        if not page_title:
+            page_title = summary_data.get("title", "대화 요약")
     except json.JSONDecodeError:
         pass
 
@@ -60,4 +65,5 @@ def summarize_dialogue(request: DialogueSummaryRequest):
         markdown=markdown,
         topics=topics,
         overall_summary=overall_summary,
+        page_title=page_title,
     )

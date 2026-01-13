@@ -24,3 +24,4 @@ class DialogueSummaryResponse(BaseModel):
     markdown: str = Field(..., description="마크다운 형식의 요약")
     topics: List[str] = Field(default_factory=list, description="추출된 주제 목록")
     overall_summary: str = Field(default="", description="전체 요약")
+    page_title: str = Field(default="", description="짧은 페이지 제목 (노션 저장용)")
