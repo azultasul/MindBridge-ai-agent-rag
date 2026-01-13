@@ -47,7 +47,7 @@ def search_relevant_segments(
     video_id: str,
     top_k: int = 5,
 ) -> list[dict]:
-    """사용자 질문에 관련된 자막 세그먼트를 검색합니다 (타임스탬프 포함).
+    """사용자 질문에 관련된 자막 세그먼트를 검색합니다 (Bi-Encoder + Cross-Encoder).
 
     Args:
         query: 사용자 질문
@@ -57,29 +57,97 @@ def search_relevant_segments(
     Returns:
         검색 결과 리스트 (텍스트, 타임스탬프, 링크 포함)
     """
-    from app.services.vector_store import VectorStore
+    from app.agents.agent_librarian.tools import search_contexts
+    from app.services.youtube import format_timestamp
 
-    print(f"\n[RAG Search] Called with query='{query}', video_id='{video_id}'")
+    print(f"\n[RAG Search] Called with query='{query}', video_id='{video_id}' (Cross-Encoder enabled)")
 
     try:
-        vector_store = VectorStore()
-        results = vector_store.search_by_query(
+        # RAG 파이프라인: Bi-Encoder 검색 → Cross-Encoder 리랭킹
+        results = search_contexts(
             query=query,
             video_id=video_id,
             top_k=top_k,
         )
-        print(f"[RAG Search] Found {len(results)} results")
-        if results:
-            for i, r in enumerate(results[:3]):  # 상위 3개만 로그
-                print(f"  Result {i+1}: [{r['timestamp']}] {r['text'][:80]}...")
+
+        # 결과 형식 변환 (기존 인터페이스 유지)
+        formatted_results = []
+        for item in results:
+            metadata = item.get("metadata", {})
+            source_type = item.get("source_type", "video")
+            start_time = metadata.get("start", 0.0)
+
+            formatted_result = {
+                "text": item.get("document", ""),
+                "score": float(item.get("rerank_score", item.get("score", 0))),
+                "timestamp": metadata.get("formatted_timestamp", format_timestamp(start_time)),
+                "timestamp_link": metadata.get("timestamp_link", f"https://youtu.be/{metadata.get('video_id', '')}?t={int(start_time)}"),
+                "start": start_time,
+                "video_title": metadata.get("video_title", ""),
+                "video_channel": metadata.get("video_channel", ""),
+                "source_type": source_type,
+            }
+
+            # 노션 문서인 경우 추가 정보
+            if source_type == "notion":
+                formatted_result["ndoc_title"] = metadata.get("ndoc_title", "")
+                formatted_result["ndoc_url"] = metadata.get("url", "")
+
+            formatted_results.append(formatted_result)
+
+        print(f"[RAG Search] Found {len(formatted_results)} results (reranked)")
+        if formatted_results:
+            for i, r in enumerate(formatted_results[:3]):
+                source = f"[{r['source_type']}]" if r.get('source_type') else ""
+                timestamp = r.get('timestamp', 'N/A')
+                print(f"  Result {i+1}: {source} [{timestamp}] {r['text'][:80]}...")
         else:
             print(f"[RAG Search] WARNING: No results found!")
-        return results
+
+        return formatted_results
     except Exception as e:
         print(f"[RAG Search] ERROR: {e}")
         import traceback
         traceback.print_exc()
         return []
+
+
+def format_search_results(segments: list[dict]) -> str:
+    """RAG 검색 결과를 텍스트로 포맷합니다 (영상 + 노션 구분)."""
+    if not segments:
+        return ""
+
+    video_results = []
+    notion_results = []
+
+    for seg in segments:
+        source_type = seg.get("source_type", "video")
+
+        if source_type == "notion":
+            # 노션 문서
+            title = seg.get("ndoc_title", "Notion 문서")
+            url = seg.get("ndoc_url", "")
+            text = seg.get("text", "")
+            if url:
+                notion_results.append(f"**[{title}]({url})**\n{text}")
+            else:
+                notion_results.append(f"**{title}**\n{text}")
+        else:
+            # 영상 자막
+            timestamp = seg.get("timestamp", "00:00")
+            link = seg.get("timestamp_link", "")
+            text = seg.get("text", "")
+            video_results.append(f"[{timestamp}]({link}) {text}")
+
+    result_parts = []
+
+    if video_results:
+        result_parts.append("### 영상 관련 구간\n" + "\n\n".join(video_results))
+
+    if notion_results:
+        result_parts.append("### 관련 노션 문서\n" + "\n\n".join(notion_results))
+
+    return "\n\n".join(result_parts)
 
 
 def build_system_message(state: ChatState, related_segments: str = "") -> str:
@@ -205,13 +273,8 @@ def run_chatbot(
         )
 
         if segments:
-            segments_text = []
-            for seg in segments:
-                segments_text.append(
-                    f"[{seg['timestamp']}]({seg['timestamp_link']}) {seg['text']}"
-                )
-            related_segments_text = "\n\n".join(segments_text)
-            print(f"[Chatbot] Created context with {len(segments)} segments")
+            related_segments_text = format_search_results(segments)
+            print(f"[Chatbot] Created context with {len(segments)} segments (video + notion)")
         else:
             print(f"[Chatbot] WARNING: No segments found for query!")
     else:
@@ -277,13 +340,8 @@ async def stream_chatbot(
         )
 
         if segments:
-            segments_text = []
-            for seg in segments:
-                segments_text.append(
-                    f"[{seg['timestamp']}]({seg['timestamp_link']}) {seg['text']}"
-                )
-            related_segments_text = "\n\n".join(segments_text)
-            print(f"[Chatbot] Created context with {len(segments)} segments")
+            related_segments_text = format_search_results(segments)
+            print(f"[Chatbot] Created context with {len(segments)} segments (video + notion)")
         else:
             print(f"[Chatbot] WARNING: No segments found for query!")
     else:
