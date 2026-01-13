@@ -6,9 +6,9 @@ import { useNotionStore } from "@/stores/notionStore";
 import { useAnalysisStore } from "@/stores/analysisStore";
 import { useChatStore } from "@/stores/chatStore";
 import { useHydration } from "@/hooks/useHydration";
+import Header from "@/components/layout/Header";
 import VideoInfo from "@/components/video/VideoInfo";
 import ChatWindow from "@/components/chat/ChatWindow";
-import SyncProgressIndicator from "@/components/notion/SyncProgressIndicator";
 
 export default function VideoPage() {
   const router = useRouter();
@@ -50,31 +50,7 @@ export default function VideoPage() {
 
   return (
     <main className="flex h-screen flex-col overflow-hidden bg-black text-white">
-      {/* 헤더 */}
-      <header className="flex-shrink-0 border-b border-white/10 bg-white/5 backdrop-blur-lg">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <h1 className="bg-gradient-to-r from-blue-400 to-violet-400 bg-clip-text text-xl font-bold text-transparent">
-            MindBridge
-          </h1>
-          <div className="flex items-center gap-4">
-            <button
-              onClick={handleNewAnalysis}
-              className="rounded-lg border border-white/20 bg-white/5 px-3 py-1.5 text-sm text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              새 영상 분석
-            </button>
-            <div className="flex items-center gap-3">
-              <SyncProgressIndicator />
-              {workspaceInfo && (
-                <div className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-1.5 text-sm">
-                  <div className="h-2 w-2 rounded-full bg-green-400" />
-                  <span>{workspaceInfo.name}</span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
+      <Header workspaceInfo={workspaceInfo} onNewAnalysis={handleNewAnalysis} />
 
       {/* 메인 컨텐츠 */}
       <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col px-4 py-6">
