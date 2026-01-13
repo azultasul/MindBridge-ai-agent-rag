@@ -25,7 +25,10 @@ export default function VideoInfo() {
   // 초기 iframe src 설정
   useEffect(() => {
     if (!metadata?.video_id) return;
-    setIframeSrc(`https://www.youtube.com/embed/${metadata.video_id}?enablejsapi=1`);
+    const timer = setTimeout(() => {
+      setIframeSrc(`https://www.youtube.com/embed/${metadata.video_id}?enablejsapi=1`);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [metadata?.video_id]);
 
   // 타임스탬프 클릭 시 영상 이동
@@ -36,13 +39,11 @@ export default function VideoInfo() {
       seekTime
     )}&autoplay=1&enablejsapi=1`;
 
-    setIframeSrc(newSrc);
-    setIframeKey((prev) => prev + 1);
-
-    // 다음 틱에서 clearSeekTime 호출 (무한 루프 방지)
     const timer = setTimeout(() => {
+      setIframeSrc(newSrc);
+      setIframeKey((prev) => prev + 1);
       clearSeekTime();
-    }, 100);
+    }, 0);
 
     return () => clearTimeout(timer);
   }, [metadata?.video_id, seekTime, clearSeekTime]);
