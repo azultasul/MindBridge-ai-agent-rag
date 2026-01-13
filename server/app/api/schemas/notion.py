@@ -180,7 +180,7 @@ class NotionSyncPagesRequest(BaseModel):
     """노션 페이지 동기화 요청"""
     access_token: str = Field(..., description="Notion access token")
     page_ids: list[str] = Field(
-        ..., min_length=1, max_length=20, description="동기화할 페이지 ID 목록 (최대 20개)"
+        ..., min_length=1, max_length=50, description="동기화할 페이지 ID 목록 (최대 50개)"
     )
 
 

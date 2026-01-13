@@ -47,18 +47,11 @@ export function useNotionSync() {
         // Store에서 직접 함수 가져오기 (total도 전달)
         useNotionStore.getState().updateSyncProgress(status, progress, total, error);
 
-        // 완료 또는 실패 시 polling 중지
+        // 완료 또는 실패 시 polling 중지 (상태는 유지)
         if (status === "completed" || status === "failed") {
           if (pollIntervalRef.current) {
             clearInterval(pollIntervalRef.current);
             pollIntervalRef.current = null;
-          }
-
-          // 완료 시 5초 후 자동으로 상태 초기화
-          if (status === "completed") {
-            setTimeout(() => {
-              useNotionStore.getState().clearSync();
-            }, 5000);
           }
         }
       } catch (error) {
