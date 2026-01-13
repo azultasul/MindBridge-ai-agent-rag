@@ -19,6 +19,8 @@ export default function VideoPage() {
   const keywords = useAnalysisStore((state) => state.keywords);
   const reset = useAnalysisStore((state) => state.reset);
   const clearMessages = useChatStore((state) => state.clearMessages);
+  const addMessage = useChatStore((state) => state.addMessage);
+  const setPendingKeyword = useChatStore((state) => state.setPendingKeyword);
 
   // 연결 안 되어 있으면 connect 페이지로
   useEffect(() => {
@@ -38,6 +40,13 @@ export default function VideoPage() {
     reset();
     clearMessages();
     router.push("/analyze");
+  };
+
+  const handleKeywordClick = (keyword) => {
+    // 사용자 메시지 추가
+    addMessage({ role: "user", content: `${keyword}에 대해 설명해줘.` });
+    // 키워드 옵션 표시를 위해 pendingKeyword 설정
+    setPendingKeyword(keyword);
   };
 
   if (!isHydrated || !metadata) {
@@ -68,12 +77,13 @@ export default function VideoPage() {
               <div className="flex-shrink-0 rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-lg">
                 <div className="flex flex-wrap gap-2">
                   {keywords.map((keyword, idx) => (
-                    <span
+                    <button
                       key={idx}
-                      className="rounded-full bg-gradient-to-r from-blue-500/30 to-violet-600/30 px-3 py-1.5 text-sm font-medium text-white ring-1 ring-violet-500/50"
+                      onClick={() => handleKeywordClick(keyword)}
+                      className="rounded-full bg-gradient-to-r from-blue-500/30 to-violet-600/30 px-3 py-1.5 text-sm font-medium text-white ring-1 ring-violet-500/50 transition-all hover:from-blue-500/50 hover:to-violet-600/50 hover:ring-violet-400"
                     >
                       {keyword}
-                    </span>
+                    </button>
                   ))}
                 </div>
               </div>

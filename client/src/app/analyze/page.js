@@ -182,7 +182,7 @@ export default function AnalyzePage() {
                 </svg>
               }
               title="스마트 요약"
-              description="핵심 내용을 구조화된 형식으로 정리"
+              description="내용을 구조화된 형식으로 정리"
             />
             <FeatureCard
               icon={

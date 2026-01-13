@@ -4,16 +4,28 @@ import { useRef, useEffect, useState, useCallback } from "react";
 import { useChatStore } from "@/stores/chatStore";
 import { useAnalysisStore } from "@/stores/analysisStore";
 import { useNotionStore } from "@/stores/notionStore";
-import { summarizeDialogue, getNotionAuthUrl } from "@/lib/api";
+import {
+  summarizeDialogue,
+  getNotionAuthUrl,
+  streamChatMessage,
+} from "@/lib/api";
 import ChatInput from "./ChatInput";
+import KeywordOptions from "./KeywordOptions";
 import DatabaseSelectModal from "../notion/DatabaseSelectModal";
 import MessageContent from "./MessageContent";
 
 export default function ChatWindow() {
   const messages = useChatStore((state) => state.messages);
   const isStreaming = useChatStore((state) => state.isStreaming);
+  const pendingKeyword = useChatStore((state) => state.pendingKeyword);
+  const showKeywordOptions = useChatStore((state) => state.showKeywordOptions);
+  const clearPendingKeyword = useChatStore(
+    (state) => state.clearPendingKeyword
+  );
+  const addMessage = useChatStore((state) => state.addMessage);
   const metadata = useAnalysisStore((state) => state.metadata);
   const isConnected = useNotionStore((state) => state.isConnected);
+  const workspaceInfo = useNotionStore((state) => state.workspaceInfo);
   const setToken = useNotionStore((state) => state.setToken);
 
   const messagesEndRef = useRef(null);
@@ -90,6 +102,50 @@ export default function ChatWindow() {
     }
     setSummaryResult(null);
   };
+
+  // 키워드 옵션 선택 핸들러
+  const handleKeywordOptionSelect = useCallback(
+    async (source) => {
+      if (!pendingKeyword || isStreaming) return;
+
+      const keyword = pendingKeyword;
+      clearPendingKeyword();
+
+      // 사용자 선택 메시지 추가
+      const userChoice =
+        source === "video" ? "영상에서 설명해줘" : "Notion에서 찾아줘";
+      addMessage({ role: "user", content: userChoice });
+
+      // AI 응답 메시지 추가 (스트리밍용)
+      addMessage({ role: "assistant", content: "" });
+
+      const { setStreaming, appendToLastMessage, getChatHistory } =
+        useChatStore.getState();
+      setStreaming(true);
+
+      try {
+        const videoContext = useAnalysisStore.getState().getVideoContext();
+        const history = getChatHistory().slice(0, -2);
+
+        // 소스에 따라 다른 프롬프트 구성
+        let prompt;
+        if (source === "video") {
+          prompt = `사용자가 '${keyword}'에 대해 질문했습니다. 영상 내용을 기반으로 '${keyword}'에 대해 자세히 설명해주세요. 영상에서 언급된 내용만 사용하고, 관련 타임스탬프가 있다면 포함해주세요.`;
+        } else {
+          prompt = `사용자가 '${keyword}'에 대해 질문했습니다. 사용자의 노션 문서에서 '${keyword}'와 관련된 내용을 찾아 설명해주세요. 노션 문서에 관련 내용이 없다면 그렇게 알려주세요.`;
+        }
+
+        await streamChatMessage(prompt, videoContext, history, (chunk) => {
+          appendToLastMessage(chunk);
+        });
+      } catch (error) {
+        appendToLastMessage(`\n\n[오류: ${error.message}]`);
+      } finally {
+        setStreaming(false);
+      }
+    },
+    [pendingKeyword, isStreaming, clearPendingKeyword, addMessage]
+  );
 
   return (
     <div className="flex h-full flex-col rounded-2xl border border-white/10 bg-white/5 shadow-2xl backdrop-blur-lg">
@@ -185,6 +241,31 @@ export default function ChatWindow() {
                 </div>
               </div>
             ))}
+
+            {/* 키워드 옵션 표시 */}
+            {showKeywordOptions && pendingKeyword && (
+              <div className="flex items-start gap-3">
+                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/10">
+                  <svg
+                    className="h-4 w-4 text-violet-400"
+                    fill="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path d="M12 2a2 2 0 012 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 017 7h1a1 1 0 011 1v3a1 1 0 01-1 1h-1v1a2 2 0 01-2 2H6a2 2 0 01-2-2v-1H3a1 1 0 01-1-1v-3a1 1 0 011-1h1a7 7 0 017-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 012-2zM7.5 13a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm9 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM12 9a5 5 0 00-5 5v1h10v-1a5 5 0 00-5-5z" />
+                  </svg>
+                </div>
+                <div className="max-w-[80%]">
+                  <KeywordOptions
+                    keyword={pendingKeyword}
+                    workspaceName={workspaceInfo?.name}
+                    onSelectVideo={() => handleKeywordOptionSelect("video")}
+                    onSelectNotion={() => handleKeywordOptionSelect("notion")}
+                    disabled={isStreaming}
+                  />
+                </div>
+              </div>
+            )}
+
             <div ref={messagesEndRef} />
           </div>
         )}
@@ -203,7 +284,11 @@ export default function ChatWindow() {
       <DatabaseSelectModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={summaryResult?.page_title || summaryResult?.overall_summary || "대화 요약"}
+        title={
+          summaryResult?.page_title ||
+          summaryResult?.overall_summary ||
+          "대화 요약"
+        }
         markdownContent={summaryResult?.markdown || ""}
         onSuccess={handleSaveSuccess}
       />
