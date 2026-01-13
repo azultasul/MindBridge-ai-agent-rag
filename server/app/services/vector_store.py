@@ -1,23 +1,27 @@
 """VectorStore - 벡터 데이터베이스 관리.
 
-ChromaDB 기반 벡터 저장소
+ChromaDB 기반 벡터 저장소 (Persistent)
 - video_chunks: 영상 자막 청크
 - notion_chunks: 노션 문서 청크
 
 임베딩 모델: sentence-transformers/all-MiniLM-L6-v2 (384차원)
 """
 
+from pathlib import Path
 from typing import List, Dict, Any, Optional
 
 import chromadb
-from chromadb.config import Settings
 from sentence_transformers import SentenceTransformer
 
 from app.services.youtube import chunk_for_vector_db, format_timestamp
 
 
+# ChromaDB 저장 경로 (server/chroma_db)
+CHROMA_DB_PATH = Path(__file__).parent.parent.parent / "chroma_db"
+
+
 class VectorStore:
-    """벡터 저장소 (ChromaDB 기반, 싱글톤)."""
+    """벡터 저장소 (ChromaDB 기반, 싱글톤, 영구 저장)."""
 
     _instance = None
 
@@ -36,20 +40,25 @@ class VectorStore:
         return cls._instance
 
     def __init__(self):
-        """ChromaDB 인메모리 클라이언트 및 임베딩 모델 초기화."""
+        """ChromaDB Persistent 클라이언트 및 임베딩 모델 초기화."""
         if self._initialized:
             return
 
-        self.client = chromadb.Client(Settings(
-            anonymized_telemetry=False,
-            allow_reset=True,
-        ))
+        # 저장 디렉토리 생성
+        CHROMA_DB_PATH.mkdir(parents=True, exist_ok=True)
+
+        # Persistent 클라이언트 (서버 재시작 후에도 데이터 유지)
+        self.client = chromadb.PersistentClient(
+            path=str(CHROMA_DB_PATH),
+            settings=chromadb.Settings(anonymized_telemetry=False),
+        )
 
         self._video_collection = None
         self._notion_collection = None
         self._embedding_model = None
 
         self._initialized = True
+        print(f"[VectorStore] Initialized with persistent storage at {CHROMA_DB_PATH}")
 
     @property
     def embedding_model(self):
@@ -427,10 +436,22 @@ class VectorStore:
         }
 
     def reset(self):
-        """모든 데이터 초기화."""
-        self.client.reset()
+        """모든 데이터 초기화 (컬렉션 삭제 후 재생성)."""
+        # 기존 컬렉션 삭제
+        try:
+            self.client.delete_collection(self.COLLECTION_VIDEO_CHUNKS)
+        except ValueError:
+            pass  # 컬렉션이 없으면 무시
+
+        try:
+            self.client.delete_collection(self.COLLECTION_NOTION_CHUNKS)
+        except ValueError:
+            pass  # 컬렉션이 없으면 무시
+
+        # 캐시 초기화 (다음 접근 시 재생성됨)
         self._video_collection = None
         self._notion_collection = None
+        print("[VectorStore] All collections reset")
 
 
 TranscriptVectorStore = VectorStore
