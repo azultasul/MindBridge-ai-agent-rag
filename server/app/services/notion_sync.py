@@ -14,7 +14,7 @@ from app.agents.agent_librarian.tools import notion2db
 logger = logging.getLogger(__name__)
 
 
-MAX_SYNC_PAGES = 20  # 최대 동기화 페이지 수
+MAX_SYNC_PAGES = 50  # 최대 동기화 페이지 수
 
 
 async def sync_all_notion_pages_to_vector_db(

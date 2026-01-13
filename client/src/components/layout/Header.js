@@ -18,15 +18,7 @@ export default function Header({ workspaceInfo, onNewAnalysis }) {
               새 영상 분석
             </button>
           )}
-          <div className="flex items-center gap-3">
-            <SyncProgressIndicator />
-            {workspaceInfo && (
-              <div className="flex items-center gap-2 rounded-lg bg-white/10 px-3 py-1.5 text-sm text-white">
-                <div className="h-2 w-2 rounded-full bg-green-400" />
-                <span>{workspaceInfo.name}</span>
-              </div>
-            )}
-          </div>
+          <SyncProgressIndicator workspaceInfo={workspaceInfo} />
         </div>
       </div>
     </header>
