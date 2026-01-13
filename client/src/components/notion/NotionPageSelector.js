@@ -5,7 +5,7 @@ import { useNotionStore } from "@/stores/notionStore";
 import { useNotionPages } from "@/hooks/useNotionPages";
 import { fetchPagesContent, syncNotionPages, syncAllNotionPages } from "@/lib/notionApi";
 
-const MAX_PAGES = 20; // 최대 선택 가능 페이지 수
+const MAX_PAGES = 50; // 최대 선택 가능 페이지 수
 
 export default function NotionPageSelector({ onComplete, isOnboarding = false }) {
   const [step, setStep] = useState("choice");  // 'choice' | 'loading-all' | 'search-mode' | 'searching' | 'listing'
