@@ -308,12 +308,18 @@ class VectorStore:
         if not chunks:
             return 0
 
+        # 기존 청크 삭제 (업데이트 시 중복 방지)
+        self.delete_notion_doc(ndoc_id)
+
         ids = []
         documents = []
         metadatas = []
 
+        # ndoc_id에서 하이픈 제거한 전체 ID 사용 (충돌 방지)
+        clean_ndoc_id = ndoc_id.replace('-', '')
+
         for i, chunk_text in enumerate(chunks):
-            chunk_id = f"notion_{ndoc_id.replace('-', '')[:8]}_chunk_{i}"
+            chunk_id = f"notion_{clean_ndoc_id}_chunk_{i}"
             ids.append(chunk_id)
             documents.append(chunk_text)
             metadatas.append({
