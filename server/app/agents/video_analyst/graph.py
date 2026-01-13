@@ -165,6 +165,7 @@ def store_vectors_node(state: VideoAnalystState) -> VideoAnalystState:
             video_id=state["video_id"],
             segments=segments,
             metadata=metadata,
+            keywords=state.get("keywords", []),
         )
 
         print(f"[5/5] store_vectors: {time.time() - start:.1f}초 ({count}개 청크)")

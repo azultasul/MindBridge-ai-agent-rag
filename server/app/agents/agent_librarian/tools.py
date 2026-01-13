@@ -398,6 +398,11 @@ def notion2db(notion_docs: List[Dict[str, Any]]) -> Dict[str, Any]:
 
             docs_stored += 1
             total_chunks_stored += chunks_stored
+            print(f"[Notion → Vector DB] '{ndoc_title}' 저장 완료: {chunks_stored}개 청크")
+
+        # 최종 결과 로그
+        stats = chroma.get_stats()
+        print(f"[Vector DB 현황] 영상: {stats['video_chunks_count']}개, 노션: {stats['notion_chunks_count']}개 청크")
 
         return {
             "success": True,

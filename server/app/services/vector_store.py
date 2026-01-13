@@ -35,21 +35,28 @@ class VectorStore:
             cls._instance._initialized = False
         return cls._instance
 
+    # 영구 저장소 경로
+    PERSIST_DIRECTORY = ".chroma_db"
+
     def __init__(self):
-        """ChromaDB 인메모리 클라이언트 및 임베딩 모델 초기화."""
+        """ChromaDB 영구 저장소 클라이언트 및 임베딩 모델 초기화."""
         if self._initialized:
             return
 
-        self.client = chromadb.Client(Settings(
-            anonymized_telemetry=False,
-            allow_reset=True,
-        ))
+        self.client = chromadb.PersistentClient(
+            path=self.PERSIST_DIRECTORY,
+            settings=Settings(
+                anonymized_telemetry=False,
+                allow_reset=True,
+            ),
+        )
 
         self._video_collection = None
         self._notion_collection = None
         self._embedding_model = None
 
         self._initialized = True
+        print(f"[VectorStore] 영구 저장소 초기화: {self.PERSIST_DIRECTORY}")
 
     @property
     def embedding_model(self):
@@ -171,6 +178,7 @@ class VectorStore:
         video_id: str,
         segments: list,
         metadata: dict,
+        keywords: List[str] = None,
     ) -> int:
         """자막 세그먼트를 청킹해 벡터 DB에 저장 (타임스탬프 포함)."""
         chunks = chunk_for_vector_db(segments, video_id, metadata)
@@ -183,7 +191,7 @@ class VectorStore:
             video_id=video_id,
             video_title=metadata.get("title", ""),
             video_channel=metadata.get("channel", ""),
-            keywords=[],
+            keywords=keywords or [],
             chunks=chunks,
         )
 
@@ -240,6 +248,45 @@ class VectorStore:
             })
 
         return formatted_results
+
+    def get_video_info(self, video_id: str) -> Optional[Dict[str, Any]]:
+        """video_id로 저장된 영상 정보 조회."""
+        try:
+            print(f"[VectorStore] get_video_info 호출: video_id={video_id}")
+            print(f"[VectorStore] video_collection 청크 수: {self.video_collection.count()}")
+
+            results = self.video_collection.get(
+                where={"video_id": video_id},
+                include=["documents", "metadatas"],
+            )
+
+            print(f"[VectorStore] 조회 결과: ids={len(results.get('ids', []))}개")
+
+            if not results or not results.get("ids"):
+                return None
+
+            documents = results.get("documents", [])
+            metadatas = results.get("metadatas", [])
+
+            if not metadatas:
+                return None
+
+            first_meta = metadatas[0]
+            keywords_str = first_meta.get("keywords", "")
+            keywords = [k.strip() for k in keywords_str.split(",") if k.strip()]
+
+            transcript_chunks = [
+                {"text": doc, "start": meta.get("start", 0), "end": meta.get("end", 0)}
+                for doc, meta in zip(documents, metadatas)
+            ]
+
+            return {
+                "success": True,
+                "keywords": keywords,
+                "transcript_chunks": transcript_chunks,
+            }
+        except Exception:
+            return None
 
     # ============================================================
     # 노션 청크 저장/검색
