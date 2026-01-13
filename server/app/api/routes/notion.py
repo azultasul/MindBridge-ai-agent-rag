@@ -445,11 +445,11 @@ async def sync_notion_pages(
     즉시 task_id를 반환하며, 진행 상태는 /sync-status/{task_id}로 확인할 수 있습니다.
     """
     try:
-        # 페이지 수 검증 (최대 20개)
-        if len(request.page_ids) > 20:
+        # 페이지 수 검증 (최대 50개)
+        if len(request.page_ids) > 50:
             return NotionSyncPagesResponse(
                 success=False,
-                error="최대 20개 페이지까지만 동기화할 수 있습니다",
+                error="최대 50개 페이지까지만 동기화할 수 있습니다",
             )
 
         # 동기화 작업 생성

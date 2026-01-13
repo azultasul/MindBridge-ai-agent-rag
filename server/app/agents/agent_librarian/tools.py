@@ -122,6 +122,7 @@ def split_markdown(md: str, min_len: int = 200, max_len: int = 900) -> List[str]
     - 직전 상위 헤딩을 [prefix]로 추가
     - min_len 미만 → 다음 청크와 병합
     - max_len 초과 → 추가 분할
+    - 헤딩이 없는 경우 → 전체 텍스트를 max_len 기준으로 분할
 
     Args:
         md: 마크다운 텍스트
@@ -131,6 +132,10 @@ def split_markdown(md: str, min_len: int = 200, max_len: int = 900) -> List[str]
     Returns:
         청크 리스트
     """
+    if not md:
+        return []
+
+    md = md.strip()
     if not md:
         return []
 
@@ -148,9 +153,9 @@ def split_markdown(md: str, min_len: int = 200, max_len: int = 900) -> List[str]
                 return heading_stack[l]
         return ""
 
-    def has_content(lines: List[str]) -> bool:
+    def has_content(buf_lines: List[str]) -> bool:
         """헤딩 외 실제 내용이 있는지 확인"""
-        for line in lines:
+        for line in buf_lines:
             stripped = line.strip()
             if stripped and not re.match(r"^#{1,6}\s", stripped):
                 return True
@@ -159,11 +164,16 @@ def split_markdown(md: str, min_len: int = 200, max_len: int = 900) -> List[str]
     def save_buffer():
         """버퍼를 raw_chunks에 저장"""
         nonlocal buf
-        if not buf or not has_content(buf):
+        if not buf:
             return
 
         chunk = "\n".join(buf).strip()
         if not chunk:
+            buf = []
+            return
+
+        # 헤딩만 있고 내용 없으면 저장하지 않음 (단, 버퍼는 비우지 않음)
+        if not has_content(buf):
             return
 
         parent = get_parent_heading(buf_heading_level)
@@ -195,6 +205,19 @@ def split_markdown(md: str, min_len: int = 200, max_len: int = 900) -> List[str]
 
     # 마지막 버퍼 저장
     save_buffer()
+
+    # 헤딩 기반 분할이 실패한 경우, 전체 텍스트를 단순 분할
+    if not raw_chunks:
+        # 빈 줄을 기준으로 단락 분리
+        paragraphs = re.split(r'\n\s*\n', md)
+        for para in paragraphs:
+            para = para.strip()
+            if para:
+                raw_chunks.append((para, 0, ""))
+
+    # 여전히 청크가 없으면 전체를 하나의 청크로
+    if not raw_chunks:
+        raw_chunks.append((md, 0, ""))
 
     # min_len 미만 청크 병합
     merged_chunks = []
@@ -365,28 +388,46 @@ def notion2db(notion_docs: List[Dict[str, Any]]) -> Dict[str, Any]:
         chroma = get_vector_store()
 
         docs_stored = 0
+        docs_skipped = 0
         total_chunks_stored = 0
 
-        for doc in notion_docs:
+        print(f"[notion2db] ========== 노션 문서 저장 시작 (총 {len(notion_docs)}개) ==========")
+
+        for idx, doc in enumerate(notion_docs, 1):
             ndoc_title = doc.get("title", "")
             url = doc.get("url", "")
             ndoc_id = _extract_notion_id(url)
+
+            print(f"[notion2db] [{idx}/{len(notion_docs)}] Processing: '{ndoc_title}'")
 
             # content_blocks 우선 (마크다운 형식 유지), 없으면 content 사용
             content_blocks = doc.get("content_blocks", [])
             if content_blocks:
                 content = _get_content_from_blocks(content_blocks)
+                print(f"[notion2db]   - content_blocks에서 추출: {len(content)}자")
             else:
                 content = doc.get("content", "")
+                print(f"[notion2db]   - content 필드 사용: {len(content)}자")
 
-            if not ndoc_id or not content:
+            if not ndoc_id:
+                print(f"[notion2db]   ❌ SKIP: ndoc_id 추출 실패 (url={url})")
+                docs_skipped += 1
+                continue
+
+            if not content:
+                print(f"[notion2db]   ❌ SKIP: content가 비어있음 (blocks={len(content_blocks)}개)")
+                docs_skipped += 1
                 continue
 
             # 헤딩 기준 청크 분할
             chunks = split_markdown(content)
 
             if not chunks:
+                print(f"[notion2db]   ❌ SKIP: 청크 분할 실패 (content 길이={len(content)})")
+                docs_skipped += 1
                 continue
+
+            print(f"[notion2db]   - {len(chunks)}개 청크로 분할됨")
 
             # 벡터 DB에 저장 (내부에서 임베딩 처리)
             chunks_stored = chroma.add_notion_chunks(
@@ -398,6 +439,15 @@ def notion2db(notion_docs: List[Dict[str, Any]]) -> Dict[str, Any]:
 
             docs_stored += 1
             total_chunks_stored += chunks_stored
+            print(f"[notion2db]   ✅ SAVED: {chunks_stored}개 청크 저장됨 (ndoc_id={ndoc_id[:8]}...)")
+
+        print(f"[notion2db] ========== 완료 ==========")
+        print(f"[notion2db] 저장: {docs_stored}개 문서, {total_chunks_stored}개 청크")
+        print(f"[notion2db] 스킵: {docs_skipped}개 문서")
+
+        # 저장 후 DB 상태 확인
+        stats = chroma.get_stats()
+        print(f"[notion2db] 현재 DB 상태: 영상 {stats['video_chunks_count']}개, 노션 {stats['notion_chunks_count']}개 청크")
 
         return {
             "success": True,
@@ -407,6 +457,7 @@ def notion2db(notion_docs: List[Dict[str, Any]]) -> Dict[str, Any]:
         }
 
     except Exception as e:
+        print(f"[notion2db] ❌ ERROR: {str(e)}")
         return {
             "success": False,
             "docs_stored": 0,
