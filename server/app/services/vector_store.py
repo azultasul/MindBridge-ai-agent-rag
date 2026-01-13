@@ -321,7 +321,9 @@ class VectorStore:
         for i, chunk_text in enumerate(chunks):
             chunk_id = f"notion_{clean_ndoc_id}_chunk_{i}"
             ids.append(chunk_id)
-            documents.append(chunk_text)
+            # 타이틀을 청크 앞에 추가하여 임베딩 (타이틀 기반 검색 지원)
+            doc_text = f"[{ndoc_title}] {chunk_text}" if ndoc_title else chunk_text
+            documents.append(doc_text)
             metadatas.append({
                 "ndoc_id": ndoc_id,
                 "ndoc_title": ndoc_title,
