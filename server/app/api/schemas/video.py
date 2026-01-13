@@ -112,6 +112,9 @@ class VideoAnalysisResponse(BaseModel):
     recommendations: list[RecommendedDoc] = Field(
         default_factory=list, description="추천 노션 문서 리스트"
     )
+    summary_markdown: str | None = Field(
+        default=None, description="마크다운 형식 요약"
+    )
 
     model_config = {
         "json_schema_extra": {
