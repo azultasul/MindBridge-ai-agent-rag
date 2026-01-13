@@ -66,12 +66,19 @@ async def notion_login():
 
 
 @router.get("/callback")
-async def notion_callback(code: str | None = None, error: str | None = None):
+async def notion_callback(
+    background_tasks: BackgroundTasks,
+    code: str | None = None,
+    error: str | None = None,
+):
     """Notion OAuth 콜백 처리
 
     Notion 인증 완료 후 authorization code를 받아 access token으로 교환하고,
-    프론트엔드 콜백 페이지로 리다이렉트합니다.
+    자동으로 노션 문서를 벡터 DB에 저장한 후 프론트엔드로 리다이렉트합니다.
     """
+    from app.services.sync_status import SyncStatusStore
+    from app.services.notion_sync import sync_all_notion_pages_to_vector_db
+
     frontend_callback = f"{settings.FRONTEND_URL}/notion-callback"
 
     if error:
@@ -86,6 +93,8 @@ async def notion_callback(code: str | None = None, error: str | None = None):
         token_data = await exchange_code_for_token(code)
         print(f"[Notion OAuth] Token exchange successful. Response keys: {list(token_data.keys())}")
 
+        access_token = token_data["access_token"]
+
         # Notion API 응답에서 workspace 정보 추출
         workspace_name = token_data.get("workspace_name", "")
         workspace_id = token_data.get("workspace_id", "")
@@ -96,10 +105,23 @@ async def notion_callback(code: str | None = None, error: str | None = None):
             if workspace.get("type") == "workspace":
                 workspace_name = workspace.get("workspace", {}).get("name", "")
 
+        # 자동으로 노션 문서 → 벡터 DB 저장 시작
+        status_store = SyncStatusStore()
+        task_id = status_store.create_task(total=0)
+
+        background_tasks.add_task(
+            sync_all_notion_pages_to_vector_db,
+            task_id,
+            access_token,
+        )
+
+        print(f"[Notion OAuth] 벡터 DB 저장 시작: task_id={task_id}")
+
         params = urlencode({
-            "access_token": token_data["access_token"],
+            "access_token": access_token,
             "workspace_name": workspace_name,
             "workspace_id": workspace_id,
+            "sync_task_id": task_id,
         })
         return RedirectResponse(f"{frontend_callback}?{params}")
 

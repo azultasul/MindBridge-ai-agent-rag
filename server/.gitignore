@@ -24,6 +24,7 @@ venv/
 .env.*
 !.env.example
 youtube_cookies.txt
+.chroma_db
 
 # Vector DB (ChromaDB persistent storage)
 chroma_db/

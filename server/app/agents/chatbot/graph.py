@@ -13,6 +13,8 @@ from app.agents.chatbot.prompts import (
     RELATED_DOCS_TEMPLATE,
     NO_CONTEXT_SYSTEM_PROMPT,
 )
+from app.agents.agent_librarian.tools import recommend_docs
+from app.services.vector_store import VectorStore
 
 
 class ChatState(TypedDict):
@@ -40,6 +42,33 @@ def get_llm(streaming: bool = False) -> ChatOpenAI:
         api_key=settings.OPENAI_API_KEY,
         streaming=streaming,
     )
+
+
+def get_recommended_docs(video_id: str) -> list[dict]:
+    """video_id 기반으로 추천 노션 문서를 가져옵니다."""
+    try:
+        vector_store = VectorStore()
+        video_info = vector_store.get_video_info(video_id)
+
+        if not video_info:
+            print(f"[Chatbot] 영상 정보 없음: video_id={video_id}")
+            return []
+
+        print(f"[Chatbot] 영상 정보 조회됨: keywords={video_info.get('keywords', [])}, chunks={len(video_info.get('transcript_chunks', []))}개")
+
+        rec_result = recommend_docs(video_info)
+        print(f"[Chatbot] recommend_docs 결과: success={rec_result.get('success')}, 추천={len(rec_result.get('recommendations', []))}개")
+
+        if not rec_result.get("success"):
+            print(f"[Chatbot] recommend_docs 실패: {rec_result.get('error')}")
+            return []
+
+        return rec_result.get("recommendations", [])
+    except Exception as e:
+        print(f"[Chatbot] 추천 문서 가져오기 실패: {e}")
+        import traceback
+        traceback.print_exc()
+        return []
 
 
 def search_relevant_segments(
@@ -161,7 +190,8 @@ def build_system_message(state: ChatState, related_segments: str = "") -> str:
     if state.get("related_docs"):
         docs_parts = []
         for doc in state["related_docs"]:
-            doc_title = doc.get("title", "Untitled")
+            # recommend_docs 형식(ndoc_title) 또는 기존 형식(title) 둘 다 지원
+            doc_title = doc.get("ndoc_title") or doc.get("title", "Untitled")
             doc_url = doc.get("url", "")
 
             # content_blocks가 있으면 구조화된 정보 제공
@@ -192,15 +222,22 @@ def build_system_message(state: ChatState, related_segments: str = "") -> str:
 
                 docs_parts.append(doc_info)
             else:
-                # content_blocks가 없으면 기존 content 사용
-                content = doc.get("content", "")[:1000]  # 전체 텍스트 제한
+                # content_blocks가 없으면 기존 content 사용, 없으면 제목/URL만
+                content = doc.get("content", "")[:1000]
                 if content:
                     doc_info = f"\n### [{doc_title}]({doc_url})\n{content}\n"
-                    docs_parts.append(doc_info)
+                else:
+                    doc_info = f"\n- [{doc_title}]({doc_url})\n"
+                docs_parts.append(doc_info)
+
+        print(f"[Chatbot] docs_parts 개수: {len(docs_parts)}")
+        for i, part in enumerate(docs_parts):
+            print(f"[Chatbot] docs_parts[{i}]: {part[:100]}...")
 
         if docs_parts:
             docs_text = "\n".join(docs_parts)
             related_docs_section = RELATED_DOCS_TEMPLATE.format(docs=docs_text)
+            print(f"[Chatbot] related_docs_section 생성됨 (길이: {len(related_docs_section)})")
 
     return SYSTEM_PROMPT.format(
         video_id=state.get("video_id", ""),
@@ -249,16 +286,41 @@ def run_chatbot(
     Returns:
         AI 응답 텍스트
     """
+    video_id = video_context.get("video_id", "") if video_context else ""
+
+    # "관련 노션 문서" 키워드 감지 시 바로 추천 문서 반환
+    if "관련" in message and "노션" in message and "문서" in message:
+        print(f"[Chatbot] 관련 노션 문서 요청 감지: video_id={video_id}")
+        if video_id:
+            recommendations = get_recommended_docs(video_id)
+            if recommendations:
+                result = "📚 연관된 Notion 문서\n\n"
+                for doc in recommendations:
+                    title = doc.get("ndoc_title") or doc.get("title", "Untitled")
+                    url = doc.get("url", "")
+                    result += f"- {title} ({url})\n"
+                return result
+            else:
+                return "현재 영상과 연관된 Notion 문서가 없습니다."
+        else:
+            return "영상을 먼저 분석해주세요."
+
     llm = get_llm(streaming=False)
 
-    # 상태 구성
+    # 추천 문서 자동 가져오기
+    related_docs = video_context.get("related_docs", []) if video_context else []
+    if not related_docs and video_id:
+        print(f"[Chatbot] 추천 문서 자동 조회: video_id={video_id}")
+        related_docs = get_recommended_docs(video_id)
+        print(f"[Chatbot] 추천 문서 {len(related_docs)}개 조회됨")
+
     state: ChatState = {
-        "video_id": video_context.get("video_id", "") if video_context else "",
+        "video_id": video_id,
         "video_title": video_context.get("video_title", "") if video_context else "",
         "video_channel": video_context.get("video_channel", "") if video_context else "",
         "video_summary": video_context.get("video_summary", "") if video_context else "",
         "transcript": "",  # deprecated, RAG로 대체
-        "related_docs": video_context.get("related_docs", []) if video_context else [],
+        "related_docs": related_docs,
         "messages": [],
     }
 
@@ -316,16 +378,44 @@ async def stream_chatbot(
     Yields:
         AI 응답 텍스트 청크
     """
+    video_id = video_context.get("video_id", "") if video_context else ""
+
+    # "관련 노션 문서" 키워드 감지 시 바로 추천 문서 반환
+    if "관련" in message and "노션" in message and "문서" in message:
+        print(f"[Chatbot] 관련 노션 문서 요청 감지: video_id={video_id}")
+        if video_id:
+            recommendations = get_recommended_docs(video_id)
+            if recommendations:
+                result = "📚 연관된 Notion 문서\n\n"
+                for doc in recommendations:
+                    title = doc.get("ndoc_title") or doc.get("title", "Untitled")
+                    url = doc.get("url", "")
+                    result += f"- {title} ({url})\n"
+                yield result
+                return
+            else:
+                yield "현재 영상과 연관된 Notion 문서가 없습니다."
+                return
+        else:
+            yield "영상을 먼저 분석해주세요."
+            return
+
     llm = get_llm(streaming=True)
 
-    # 상태 구성
+    # 추천 문서 자동 가져오기
+    related_docs = video_context.get("related_docs", []) if video_context else []
+    if not related_docs and video_id:
+        print(f"[Chatbot] 추천 문서 자동 조회: video_id={video_id}")
+        related_docs = get_recommended_docs(video_id)
+        print(f"[Chatbot] 추천 문서 {len(related_docs)}개 조회됨")
+
     state: ChatState = {
-        "video_id": video_context.get("video_id", "") if video_context else "",
+        "video_id": video_id,
         "video_title": video_context.get("video_title", "") if video_context else "",
         "video_channel": video_context.get("video_channel", "") if video_context else "",
         "video_summary": video_context.get("video_summary", "") if video_context else "",
         "transcript": "",  # deprecated, RAG로 대체
-        "related_docs": video_context.get("related_docs", []) if video_context else [],
+        "related_docs": related_docs,
         "messages": [],
     }
 

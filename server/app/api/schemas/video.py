@@ -73,6 +73,25 @@ class KeyMoment(BaseModel):
     importance: int = Field(..., ge=1, le=5, description="중요도 (1-5)")
 
 
+class RecommendedDoc(BaseModel):
+    """추천 노션 문서 정보."""
+
+    ndoc_id: str = Field(..., description="노션 문서 ID")
+    ndoc_title: str = Field(..., description="노션 문서 제목")
+    url: str = Field(..., description="노션 문서 URL")
+    score: float = Field(..., description="추천 점수")
+
+
+class VideoRecommendResponse(BaseModel):
+    """영상 기반 노션 문서 추천 응답 스키마."""
+
+    success: bool
+    error: str | None = None
+    recommendations: list[RecommendedDoc] = Field(
+        default_factory=list, description="추천 노션 문서 리스트"
+    )
+
+
 class VideoAnalysisResponse(BaseModel):
     """영상 분석 응답 스키마."""
 
@@ -90,8 +109,8 @@ class VideoAnalysisResponse(BaseModel):
     key_moments: list[KeyMoment] = Field(
         default_factory=list, description="핵심 순간 리스트"
     )
-    summary_markdown: str | None = Field(
-        None, description="통합 마크다운 형식 요약 ([T1], [T1-S1] 형식)"
+    recommendations: list[RecommendedDoc] = Field(
+        default_factory=list, description="추천 노션 문서 리스트"
     )
 
     model_config = {
@@ -142,6 +161,14 @@ class VideoAnalysisResponse(BaseModel):
                             "description": "핵심 개념 설명",
                             "importance": 5,
                         },
+                    ],
+                    "recommendations": [
+                        {
+                            "ndoc_id": "abc123",
+                            "ndoc_title": "머신러닝 기초 노트",
+                            "url": "https://notion.so/abc123",
+                            "score": 0.85,
+                        }
                     ],
                 }
             ]

@@ -116,6 +116,10 @@ async def sync_all_notion_pages_to_vector_db(
         result = notion2db(pages)
 
         if result["success"]:
+            print(
+                f"[Notion → 벡터 DB] 저장 완료: "
+                f"{result['docs_stored']}개 문서, {result['chunks_stored']}개 청크"
+            )
             logger.info(
                 f"[Sync {task_id}] Successfully saved to vector DB: "
                 f"{result['docs_stored']} docs, {result['chunks_stored']} chunks"
@@ -208,6 +212,10 @@ async def sync_notion_pages_to_vector_db(
         result = notion2db(pages)
 
         if result["success"]:
+            print(
+                f"[Notion → 벡터 DB] 저장 완료: "
+                f"{result['docs_stored']}개 문서, {result['chunks_stored']}개 청크"
+            )
             logger.info(
                 f"[Sync {task_id}] Successfully saved to vector DB: "
                 f"{result['docs_stored']} docs, {result['chunks_stored']} chunks"

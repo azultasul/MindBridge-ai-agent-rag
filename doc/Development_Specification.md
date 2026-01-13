@@ -1,4 +1,4 @@
-# MindBridge v2.0 개발 명세서
+# MindBridge v2.0 개발 명세서 (Updated)
 
 ## 1. 프로젝트 개요 및 아키텍처
 
@@ -8,210 +8,330 @@
 
 ### 1.1 시스템 아키텍처 (High-Level)
 
-코드 스니펫
-
-```markdown
-[Client: Next.js] <--> [API Gateway: FastAPI] <--> [Orchestrator: LangGraph]
+```
+[Client: Next.js 16] <--> [API Gateway: FastAPI] <--> [Orchestrator: LangGraph]
                                       |
                        ---------------------------------
                        |               |               |
                  [Video Service] [Notion Service] [Vector Store]
-                 (YT/Whisper)    (Official API)   (Pinecone)
+                 (yt-dlp/Whisper) (Official API)   (ChromaDB)
 ```
 
-### 1.2 기술 스택 선정
+### 1.2 기술 스택 (구현 완료)
 
 | **구분** | **기술 스택** | **선정 사유** |
 | --- | --- | --- |
-| **Frontend** | Next.js 14 (App Router), TailwindCSS, Zustand | 빠른 UI 렌더링, SEO, 상태 관리 용이성 |
-| **Backend** | Python 3.11+, FastAPI | 비동기 처리 우수, LangChain/Graph와의 호환성 최상 |
-| **AI Framework** | **LangGraph**, LangChain | 순환형 에이전트 흐름 제어, State 관리 용이 (Stateful) |
-| **LLM** | GPT-4o (Reasoning), GPT-4o-mini (Summary) | 복잡한 스키마 매핑(4o)과 단순 요약(mini)의 비용 효율화 |
-| **Database** | PostgreSQL (User/Auth), **Pinecone** (Vector) | 관계형 데이터와 벡터 데이터의 분리 관리 |
-| **Integration** | Notion API, YouTube Data API v3, OpenAI Whisper | 안정적인 외부 데이터 수집 |
+| **Frontend** | Next.js 16 (App Router), TailwindCSS 4, TanStack Query | React 19 지원, 최신 스트리밍 UI |
+| **Backend** | Python 3.12+, FastAPI, uv | 비동기 처리 우수, LangChain/Graph와의 호환성 최상 |
+| **AI Framework** | **LangGraph 1.0.5**, LangChain | 순환형 에이전트 흐름 제어, State 관리 용이 |
+| **LLM** | GPT-4o-mini (Summary/Chat) | 비용 효율적인 요약 및 대화 처리 |
+| **Vector DB** | **ChromaDB (PersistentClient)** | 로컬 영구 저장, 무료, 빠른 개발 |
+| **Embedding** | sentence-transformers/all-MiniLM-L6-v2 (384차원) | 한국어/영어 지원, 빠른 추론 |
+| **Cross-Encoder** | ms-marco-MiniLM-L-6-v2 | Re-ranking용 고정밀 모델 |
+| **Integration** | Notion API, yt-dlp, youtube-transcript-api, Whisper.cpp | 안정적인 외부 데이터 수집 |
 
 ---
 
-## 2. AI 에이전트 워크플로우 (LangGraph Design)
+## 2. 폴더 구조 (현재 구현)
 
-이 프로젝트의 핵심인 "Stateful Architecture"를 구현하기 위한 LangGraph 설계입니다.
-
-### 2.1 Shared State (Graph State)
-
-모든 노드(에이전트)가 공유하는 데이터 구조입니다.
-
-```python
-class AgentState(TypedDict):
-    video_url: str
-    video_metadata: dict  # title, channel, duration
-    transcript_chunks: List[Document] # time-stamped chunks
-    summary: str
-    keywords: List[str] # Top 3-5 keywords
-    retrieved_docs: List[Document] # RAG result from Notion
-    user_query: str # Chat input
-    chat_history: List[BaseMessage]
-    notion_schema: dict # User's target DB structure
-    mapped_data: dict # Final JSON for Notion insertion
-    next_step: str # Conditional routing key
+```
+server/
+├── app/
+│   ├── agents/
+│   │   ├── video_analyst/       # 영상 분석 에이전트
+│   │   │   ├── graph.py         # LangGraph 워크플로우
+│   │   │   ├── tools.py         # 자막 추출, 요약 도구
+│   │   │   └── prompts.py       # 프롬프트 템플릿
+│   │   ├── chatbot/             # 대화 에이전트
+│   │   │   ├── graph.py         # 스트리밍 채팅 + RAG 검색
+│   │   │   └── prompts.py       # 시스템 프롬프트
+│   │   ├── agent_librarian/     # RAG 검색 에이전트
+│   │   │   ├── tools.py         # video2db, notion2db, search_contexts
+│   │   │   └── services/
+│   │   │       ├── rag.py       # Bi-Encoder + Cross-Encoder RAG
+│   │   │       └── vector_store.py  # Re-export
+│   │   └── dialogue_summary/    # 대화 요약 에이전트
+│   │       ├── graph.py
+│   │       └── tools.py
+│   ├── api/
+│   │   ├── routes/
+│   │   │   ├── video.py         # POST /api/v1/video/analyze
+│   │   │   ├── chat.py          # POST /api/v1/chat
+│   │   │   ├── notion.py        # Notion OAuth, 동기화, 페이지 생성
+│   │   │   ├── dialogue_summary.py  # POST /api/v1/dialogue/summary
+│   │   │   └── vector_store.py  # GET /api/v1/vector-store/stats
+│   │   └── schemas/
+│   │       ├── video.py         # VideoAnalysisRequest/Response
+│   │       ├── chat.py          # ChatRequest/Response
+│   │       ├── notion.py        # Notion 관련 스키마
+│   │       └── dialogue_summary.py
+│   ├── services/
+│   │   ├── youtube.py           # yt-dlp, whisper.cpp, 자막 추출
+│   │   ├── notion.py            # Notion API 래퍼
+│   │   ├── notion_sync.py       # 백그라운드 노션 동기화
+│   │   ├── vector_store.py      # ChromaDB 벡터 저장소
+│   │   └── sync_status.py       # 동기화 상태 관리
+│   ├── core/
+│   │   └── config.py            # 환경 변수 설정
+│   └── main.py                  # FastAPI 앱 팩토리
+├── chroma_db/                   # ChromaDB 영구 저장소
+└── pyproject.toml               # uv 의존성 관리
 ```
 
-### 2.2 노드(Nodes) 상세 명세
+---
 
-각 에이전트는 하나의 노드로 동작합니다.
+## 3. AI 에이전트 워크플로우 (구현 완료)
 
-**1. Video Analyst Node (`analyst`)**
+### 3.1 Video Analyst Agent
 
-- **Input**: `video_url`
-- **Process**:
-    1. `youtube-transcript-api`로 자막 추출 시도.
-    2. 실패 시 `yt-dlp`로 오디오 다운로드 -> OpenAI Whisper API로 STT 수행.
-    3. LLM(GPT-4o-mini)을 사용하여 **챕터별 요약** 및 **핵심 키워드 3개** 추출.
-- **Output**: `transcript_chunks`, `summary`, `keywords` 업데이트.
+영상 URL을 받아 자막 추출, 요약, 키워드 추출을 수행합니다.
 
-**2. Librarian Node (`librarian`) - RAG Engine**
+**워크플로우**:
+```
+[START] → extract_metadata → extract_transcript → generate_summary → [END]
+```
 
-- **Input**: `keywords`, `summary`
-- **Process**:
-    1. **Hybrid Search**: 키워드 매칭(BM25 또는 Metadata filtering) + 의미 기반 검색(Cosine Similarity) 수행.
-    2. Pinecone에서 사용자의 Notion 페이지 중 가장 유사한 Top 10 검색.
-    3. **Re-ranking**: 검색된 문서가 현재 영상과 실제 맥락이 닿아있는지 LLM이 2차 검증하여 Top 3 선정.
-- **Output**: `retrieved_docs` 업데이트.
+**State 구조**:
+```python
+class VideoAnalystState(TypedDict):
+    video_url: str
+    video_id: str
+    error: str | None
+    metadata: dict | None           # title, channel, duration, thumbnail
+    transcript_chunks: list[dict]   # [{text, start, end}, ...]
+    full_transcript: str
+    summary: dict | None            # {one_line_summary, sections: [{title, points, timestamp}]}
+    keywords: list[str]             # Top 3 키워드
+```
 
-**3. Chat Node (`chatbot`)**
+**자막 추출 전략**:
+1. `youtube-transcript-api`로 공식 자막 시도 (ko, en 우선)
+2. 실패 시 `yt-dlp`로 자동 자막 추출 (--write-auto-subs)
+3. 자막 없으면 `yt-dlp`로 오디오 다운로드 → Whisper.cpp로 STT
 
-- **Input**: `user_query`, `transcript_chunks`, `retrieved_docs`
-- **Process**:
-    1. System Prompt: "당신은 사용자의 Notion 지식과 현재 영상을 연결하는 비서입니다."
-    2. Context: 영상 요약본 + 검색된 Notion 문서.
-    3. 답변 생성.
-- **Output**: `chat_history` 업데이트.
+### 3.2 Chatbot Agent
 
-**4. Schema Mapper Node (`schema_mapper`) - Key Feature**
+영상 컨텍스트와 노션 지식을 활용해 사용자 질문에 답변합니다.
 
-- **Input**: `summary`, `notion_schema` (미리 로드된 DB 속성 정보)
-- **Process**:
-    1. 사용자가 지정한 Notion DB의 속성(Select, Multi-select, Date, URL 등)을 조회.
-    2. 영상 정보를 해당 스키마 규격에 맞는 JSON으로 변환.
-    3. 예: 영상의 'IT' 키워드 -> Notion DB의 'Category' 속성 중 'Tech' 옵션 선택.
-- **Output**: `mapped_data` 생성.
+**특징**:
+- **RAG 검색**: `search_contexts()` 호출 → Bi-Encoder + Cross-Encoder 파이프라인
+- **컨텍스트 결합**: 영상 자막 청크 + 노션 문서 청크
+- **스트리밍 응답**: SSE 방식
 
-**5. Notion Writer Node (`writer`)**
+**시스템 프롬프트 구조**:
+```python
+SYSTEM_PROMPT = """당신은 사용자의 Notion 지식과 현재 영상을 연결하는 AI 비서입니다.
 
-- **Input**: `mapped_data`
-- **Process**:
-    1. Notion API (`pages.create` or `pages.update`) 호출.
-    2. 기존 문서와 Relation 연결 (`relation_id` 매핑).
-- **Output**: 성공 여부 반환.
+## 현재 영상 정보
+제목: {video_title}
+채널: {video_channel}
+
+## 영상 요약
+{video_summary}
+
+## 관련 컨텍스트 (영상 + 노션)
+{search_results}
+
+## 답변 지침
+1. 질문이 영상 내용과 관련된 경우, 영상 요약과 자막을 참조하여 답변
+2. 관련 타임스탬프를 포함
+3. 노션 문서에서 찾은 관련 정보도 함께 제공
+4. 한국어로 답변
+"""
+```
+
+### 3.3 Librarian Agent (RAG Engine)
+
+2단계 검색을 통해 관련 컨텍스트를 찾습니다.
+
+**RAG 파이프라인**:
+```
+[Query] → Bi-Encoder (15개 후보) → Cross-Encoder (Re-rank) → Top 5 결과
+          (all-MiniLM-L6-v2)       (ms-marco-MiniLM-L-6-v2)
+```
+
+**구현 코드** (`services/rag.py`):
+```python
+class RAG:
+    def retrieve(self, query: str, video_id: str = None, top_k: int = 5):
+        # 1. Bi-Encoder: 영상 + 노션 청크에서 후보 검색
+        video_results = self.store.search_video_chunks(query, top_k=15)
+        notion_results = self.store.search_notion_chunks(query, top_k=15)
+
+        # 2. Cross-Encoder: Re-ranking
+        pairs = [(query, doc) for doc in candidates]
+        scores = self.cross_encoder.predict(pairs)
+
+        # 3. Top K 반환
+        return sorted(results, key=lambda x: x['rerank_score'], reverse=True)[:top_k]
+```
+
+### 3.4 Dialogue Summary Agent
+
+채팅 히스토리를 요약하여 노션에 저장할 형태로 변환합니다.
 
 ---
 
-## 3. 데이터베이스 및 API 명세
+## 4. 벡터 저장소 (VectorStore)
 
-### 3.1 Notion 데이터 동기화 전략 (Vector DB)
+### 4.1 구조
 
-사용자의 노션 데이터를 "어떻게 최신 상태로 유지하는가"가 관건입니다.
+ChromaDB PersistentClient 기반 벡터 저장소입니다.
 
-- **초기 적재 (Full Indexing)**: 사용자가 연동한 DB의 모든 페이지를 로드 -> 청킹(Chunking) -> 임베딩 -> Pinecone 저장.
-- **Metadata 설계**:JSON
-    
-    ```json
-    {
-      "page_id": "notion_uuid",
-      "title": "Page Title",
-      "last_edited": "2026-01-08T...",
-      "tags": ["LLM", "Study"],
-      "url": "notion_permalink"
-    }
-    ```
-    
+**컬렉션**:
+- `video_chunks`: 영상 자막 청크
+- `notion_chunks`: 노션 문서 청크
 
-### 3.2 주요 API Endpoints (FastAPI)
+**Metadata 설계**:
+```python
+# 영상 청크
+{
+    "video_id": "abc123",
+    "video_title": "트랜스포머 강의",
+    "video_channel": "AI Channel",
+    "start": 120.5,
+    "end": 180.0,
+    "formatted_timestamp": "02:00",
+    "timestamp_link": "https://youtu.be/abc123?t=120"
+}
 
-| **Method** | **Endpoint** | **설명** | **Request Body** | **Response** |
-| --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/agent/analyze` | 영상 분석 요청 | `{url: string}` | `{summary, keywords, related_docs}` (Stream) |
-| `POST` | `/api/v1/agent/chat` | 에이전트 대화 | `{message: string, thread_id: string}` | `{answer}` (Stream) |
-| `POST` | `/api/v1/notion/sync` | 노션 DB 벡터화 | `{db_id: string}` | `{status: "queued"}` |
-| `GET` | `/api/v1/notion/schema` | DB 속성 조회 | `{db_id: string}` | `{schema: dict}` |
-| `POST` | `/api/v1/notion/save` | 최종 저장 | `{mapped_data: dict}` | `{page_url: string}` |
+# 노션 청크
+{
+    "ndoc_id": "notion_page_id",
+    "ndoc_title": "딥러닝 기초",
+    "url": "https://notion.so/...",
+    "chunk_index": 0
+}
+```
 
----
+### 4.2 청킹 전략
 
-## 4. 상세 기능 로직 (Deep Dive)
+**영상 자막**:
+- 타임스탬프 기준 + 의미 단위 분할
+- 약 30초~2분 단위 청크
 
-### 4.1 타임스탬프 기반 챕터 요약 로직
-
-단순 통요약이 아닌, Notion의 Toggle 기능을 활용하기 위한 구조화된 요약입니다.
-
-- **Prompting Strategy**:
-    
-    > "제공된 자막을 분석하여 논리적 흐름이 바뀌는 지점을 기준으로 섹션을 나누세요. 각 섹션은 '타임스탬프 - 소제목 - 핵심 내용(Bullet points)' 형식으로 출력하세요."
-    > 
-
-### 4.2 스키마 매핑 (Schema Mapping) 프롬프트 예시
-
-- **Input**:
-    
-    ```json
-    영상 정보: {title: "LLM 강좌", date: "2026-01-08", tag: "AI"}
-    ```
-    
-    - Notion Schema:JSON
-        
-        ```json
-        {"Status": {"type": "select", "options": ["To Do", "Reading", "Done"]},
-         "Category": {"type": "multi_select", "options": ["Dev", "Life", "Finance"]}}
-        ```
-        
-- **LLM Task**: "영상 정보를 바탕으로 위 Schema에 맞는 JSON을 생성해. 없는 옵션은 만들지 말고 가장 유사한 것을 골라."
-- **Output**:JSON
-    
-    ```json
-    {"Status": "To Do", "Category": ["Dev"]}
-    ```
-    
+**노션 문서** (`split_markdown`):
+- 헤딩(H1, H2, H3) 기준 분할
+- min_len: 200자, max_len: 900자
+- 헤딩 없으면 단락 기준 분할
+- 상위 헤딩을 prefix로 추가: `[상위헤딩] 내용...`
 
 ---
 
-## 5. UI/UX 요구사항 (Frontend)
+## 5. API 엔드포인트 (구현 완료)
 
-### 5.1 레이아웃 (Split View)
+### 5.1 영상 분석
 
-- **좌측 (Chat & Interaction)**:
-    - 유튜브 링크 입력창.
-    - 영상 분석 결과 (요약, 키워드).
-    - 채팅 인터페이스 (스트리밍 응답).
-- **우측 (Knowledge Preview)**:
-    - **"Video Context"**: 현재 영상 요약.
-    - **"Related Notes"**: Notion에서 검색된 문서 카드 리스트 (클릭 시 해당 노션 페이지로 이동).
-    - **"Draft Preview"**: Notion에 저장되기 전, 매핑된 데이터 미리보기 및 수정(Edit) 기능.
+| Method | Endpoint | 설명 |
+| --- | --- | --- |
+| `POST` | `/api/v1/video/analyze` | 영상 분석 (요약, 키워드, 자막) |
+
+**Request/Response**:
+```python
+# Request
+class VideoAnalysisRequest(BaseModel):
+    url: str  # YouTube URL
+
+# Response
+class VideoAnalysisResponse(BaseModel):
+    success: bool
+    metadata: VideoMetadata | None  # video_id, title, channel, duration
+    summary: VideoSummary | None    # one_line_summary, sections
+    keywords: list[str]
+    transcript_chunks: list[TranscriptChunk]
+    error: str | None
+```
+
+### 5.2 채팅
+
+| Method | Endpoint | 설명 |
+| --- | --- | --- |
+| `POST` | `/api/v1/chat` | RAG 기반 채팅 (스트리밍 지원) |
+
+**Request/Response**:
+```python
+class ChatRequest(BaseModel):
+    message: str
+    video_context: VideoContext | None
+    chat_history: list[ChatMessage]
+    stream: bool = False
+
+# stream=true: SSE 스트리밍
+# data: {"content": "..."}\n\n
+# 종료: data: [DONE]\n\n
+```
+
+### 5.3 노션 연동
+
+| Method | Endpoint | 설명 |
+| --- | --- | --- |
+| `GET` | `/api/v1/notion/auth` | OAuth 인증 URL 반환 |
+| `GET` | `/api/v1/notion/callback` | OAuth 콜백 처리 |
+| `POST` | `/api/v1/notion/search` | 페이지 검색 (본문 포함) |
+| `POST` | `/api/v1/notion/search/metadata` | 페이지 검색 (메타데이터만, 빠름) |
+| `POST` | `/api/v1/notion/sync-pages` | 선택한 페이지 벡터 DB 동기화 |
+| `POST` | `/api/v1/notion/sync-all-pages` | 전체 페이지 벡터 DB 동기화 |
+| `GET` | `/api/v1/notion/sync-status/{task_id}` | 동기화 진행 상태 조회 |
+| `POST` | `/api/v1/notion/databases` | 데이터베이스 목록 조회 |
+| `POST` | `/api/v1/notion/databases/schema` | DB 스키마(속성) 조회 |
+| `POST` | `/api/v1/notion/pages` | 새 페이지 생성 (마크다운 → 블록) |
+
+### 5.4 벡터 스토어 관리
+
+| Method | Endpoint | 설명 |
+| --- | --- | --- |
+| `GET` | `/api/v1/vector-store/stats` | 청크 개수 통계 |
+| `GET` | `/api/v1/vector-store/notion-chunks` | 노션 청크 상세 조회 |
+| `POST` | `/api/v1/vector-store/reset` | 벡터 DB 초기화 |
+
+### 5.5 대화 요약
+
+| Method | Endpoint | 설명 |
+| --- | --- | --- |
+| `POST` | `/api/v1/dialogue/summary` | 대화 히스토리 요약 |
 
 ---
 
-## 6. 개발 로드맵 및 우선순위
+## 6. 환경 변수
 
-1. **Phase 1 (MVP) - 핵심 엔진**:
-    - FastAPI + LangChain 셋업.
-    - 유튜브 자막 추출 및 요약(Analyst Agent).
-    - Notion API 연동 (읽기/쓰기).
-2. **Phase 2 - RAG & Vector**:
-    - Pinecone 연동 및 노션 데이터 임베딩.
-    - Librarian Agent (검색 로직) 구현.
-3. **Phase 3 - Agent Orchestration**:
-    - LangGraph로 흐름 제어 (분석 -> 검색 -> 매핑 -> 저장).
-    - 스키마 매핑 에이전트 고도화.
-4. **Phase 4 - Frontend & Deployment**:
-    - Next.js UI 연동.
-    - 스트리밍 응답(StreamingResponse) 처리.
+### Server (.env)
+```bash
+OPENAI_API_KEY=sk-...
+NOTION_CLIENT_ID=...
+NOTION_CLIENT_SECRET=...
+NOTION_REDIRECT_URI=http://localhost:8000/api/v1/notion/callback
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+FRONTEND_URL=http://localhost:3000
+```
+
+### Client (.env)
+```bash
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+```
 
 ---
 
-### AI 엔지니어링 관점의 제언 (Next Step)
+## 7. 실행 방법
 
-이 명세서는 **LangGraph**를 활용한 에이전트 오케스트레이션이 가장 중요한 부분입니다. 특히 `SchemaMapper` 에이전트가 얼마나 똑똑하게 사용자의 DB 구조를 이해하고 매핑하느냐가 UX의 핵심이 될 것입니다.
+### Server
+```bash
+cd server
+uv sync               # 의존성 설치
+uv run uvicorn app.main:app --reload  # http://127.0.0.1:8000
+```
 
-**제가 바로 도와드릴 수 있는 다음 단계는 무엇인가요?**
+### Client
+```bash
+cd client
+pnpm install          # 의존성 설치
+pnpm run dev          # http://localhost:3000
+```
 
-1. 이 명세서의 핵심인 **LangGraph의 `StateGraph` 정의 코드(Python)**를 작성해 드릴까요?
-2. Notion API에서 받아온 복잡한 DB 스키마를 LLM이 이해하기 쉽게 **축소(Flatten)하는 전처리 함수**를 먼저 짜드릴까요?
-3. `Video Analyst` 에이전트를 위한 **Whisper API + YouTube API 연동 파이썬 스크립트** 초안을 작성해 드릴까요?
+---
+
+## 8. 미구현 기능 (향후 계획)
+
+- [ ] Schema Mapper Agent: 영상 정보 → Notion DB 속성 자동 매핑
+- [ ] Notion Relation 연결: 관련 문서 자동 링크
+- [ ] 증분 동기화: 변경된 페이지만 업데이트
+- [ ] 사용자 인증/세션 관리

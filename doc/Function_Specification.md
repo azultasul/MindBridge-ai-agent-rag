@@ -1,156 +1,224 @@
-# MindBridge 기능 명세서 (Functional Specification)
+# MindBridge 기능 명세서 (Updated)
 
-문서 버전: v1.0
-
-작성 기준: PRD v2.0 & Tech Spec v1.0
+문서 버전: v2.0
+작성 기준: 현재 구현된 코드 기반
 
 ## 1. 시스템 흐름도 (Sequence Logic)
 
-전체 기능은 사용자의 행동에 따라 4단계의 순차적 흐름(Sequential Flow)을 가집니다.
+전체 기능은 사용자의 행동에 따라 4단계의 순차적 흐름을 가집니다.
 
-1. **Trigger**: 유튜브 URL 입력
-2. **Analysis**: 영상 분석 & 기존 노션 지식 검색 (RAG)
-3. **Mapping**: 노션 DB 스키마에 맞춘 데이터 구조화 (Drafting)
-4. **Commit**: 노션 API를 통해 최종 저장
-
----
-
-## 2. 상세 기능 명세 (Detailed Requirements)
-
-### F-01. 영상 데이터 수집 및 전처리 (Video Ingestion)
-
-사용자가 입력한 링크를 통해 영상 정보를 추출하고 텍스트화하는 기능입니다.
-
-| **항목** | **상세 로직** |
-| --- | --- |
-| **Input** | `YouTube URL` (String) |
-| **Validation** | 1. 정규식 검증: `youtube.com` 또는 `youtu.be` 도메인 확인
-2. 영상 길이 제한: 2시간 이내 (비용 최적화) |
-| **Process** | 1. **메타데이터 추출**: 제목, 채널명, 게시일, 썸네일 URL
-2. **자막 추출(Transcript)**:
- - Case A: 공식 자막(Manual/Auto) 존재 시 우선 사용
- - Case B: 자막 부재 시 `yt-dlp`로 오디오 다운로드 → Whisper API로 STT 변환
-3. **청킹(Chunking)**: 타임스탬프 기준 5분 단위 또는 논리적 문단 단위 분할 |
-| **Output** | `Video Metadata` (Object), `Transcript List` (Array of Objects) |
-
-### F-02. 지능형 요약 및 분석 (Analysis Agent)
-
-단순 요약이 아닌, Notion의 블록 구조(Toggle, Heading)에 적합한 형태로 변환합니다.
-
-| **항목** | **상세 로직** |
-| --- | --- |
-| **Input** | `Transcript List` |
-| **Process** | 1. **챕터 요약**: 전체 내용을 서론/본론/결론이 아닌, **타임스탬프 기반 섹션**으로 구분
-2. **키워드 추출**: 본문 내 빈출 단어 + 문맥상 중요 단어 Top 3 추출
-3. **한 줄 요약**: 영상의 핵심 주제를 1문장으로 압축 |
-| **Output** | `Summary` (Markdown String - Toggle 구조 포함), `Keywords` (List[String]) |
-
-### F-03. 개인 지식 검색 및 연관 추천 (RAG & Librarian Agent)
-
-영상의 키워드를 바탕으로 사용자의 Notion에서 관련 문서를 탐색합니다. 
-
-| **항목** | **상세 로직** |
-| --- | --- |
-| **Input** | `Keywords` (from F-02) |
-| **Process** | 1. **Notion API 검색**: 키워드에 매칭되는 문서 검색
-2. **Re-ranking (LLM)**: 검색된 상위 10개 문서 중, 현재 영상 내용과 '논리적 연관성'이 높은 상위 3개 필터링
-3. **이유 생성**: 왜 이 문서가 추천되었는지 1문장 코멘트 생성 (예: "이 영상의 트랜스포머 설명은 3달 전 정리한 논문 리뷰와 유사합니다.") |
-| **Output** | `Related Documents` (List: Title, URL, Similarity Score, Reason) |
-
-### F-04. 스키마 매핑 및 프리뷰 (Schema Mapper Agent) → 개발하면서 결정하기
-
-**[핵심 기능]** 영상 정보를 사용자의 노션 DB 규칙에 맞춰 변환합니다.
-
-| **항목** | **상세 로직** |
-| --- | --- |
-| **Input** | `Video Metadata`, `Summary`, `Keywords`, `Notion DB Schema`(API로 미리 조회됨) |
-| **Process** | 1. **속성 매칭 (Mapping Logic)**:
- - `Title` → DB 'Name' 속성
- - `URL` → DB 'URL' 속성
- - `Keywords` → DB 'Multi-select' 속성 (기존 옵션값 우선 매칭, 없으면 신규 생성)
- - `Date` → DB 'Date' 속성 (영상 게시일 or 현재 날짜)
- - `Status` → 사용자 설정 Default값 (예: 'To Review')
-2. **본문 구성**: 요약문(Toggle) + 원본 영상 링크 + 추천된 연관 문서 링크(Relation or Mention) |
-| **Output** | `Draft Data` (JSON Object) - 프론트엔드 프리뷰용 |
-
-### F-05. 최종 저장 및 동기화 (Notion Sync) → 그냥 노션 한 페이지에 md 형식으로 저장하기
-
-사용자가 프리뷰 확인 후 '저장' 버튼 클릭 시 수행됩니다.
-
-| **항목** | **상세 로직** |
-| --- | --- |
-| **Input** | `Draft Data` (사용자가 수정한 최종본) |
-| **Process** | 1. **Page Create**: 노션 API `pages.create` 호출
-2. **Block Append**: 생성된 페이지 내부에 요약 내용(Block) 추가
-3. Vector Update: 저장된 새로운 페이지를 즉시 Vector DB에 임베딩하여 추가 (실시간 지식 업데이트) |
-| **Output** | `Success Message`, `New Page URL` |
-
----
-
-## 3. 데이터 구조 명세 (Data Schema)
-
-개발 시 프론트엔드-백엔드 간 주고받을 핵심 데이터 모델입니다. (TypeScript/Pydantic 기준)
-
-### 3.1 Notion Schema (System이 인지하는 사용자의 DB 구조) → 추후 진행 필요
-
-JSON
-
-```json
-{
-  "database_id": "abcd-1234...",
-  "properties": {
-    "Status": { "type": "select", "options": ["To Do", "In Progress", "Done"] },
-    "Category": { "type": "multi_select", "options": ["AI", "Dev", "Design"] },
-    "Review Date": { "type": "date" },
-    "Link": { "type": "url" }
-  }
-}
 ```
-
-### 3.2 Draft Data (저장 전 프리뷰 데이터) → 추후 진행 필요
-
-JSON
-
-```json
-{
-  "target_database_id": "abcd-1234...",
-  "properties_payload": {
-    "Name": { "title": [{ "text": { "content": "[요약] 앤드류 응의 AI 강의" } }] },
-    "Category": { "multi_select": [{ "name": "AI" }] }, // 매핑된 결과
-    "Status": { "select": { "name": "To Do" } },
-    "Link": { "url": "https://youtu.be/..." }
-  },
-  "content_blocks": [
-    {
-      "object": "block",
-      "type": "heading_2",
-      "heading_2": { "rich_text": [{ "text": { "content": "핵심 요약" } }] }
-    },
-    {
-      "object": "block",
-      "type": "toggle",
-      "toggle": { "rich_text": [{ "text": { "content": "00:00 ~ 05:00: AI의 역사" } }] }
-      // children blocks containing bullet points
-    }
-  ]
-}
+1. [Onboarding] Notion OAuth 연동 → 페이지 선택 → 벡터 DB 동기화
+2. [Trigger] YouTube URL 입력
+3. [Analysis] 영상 분석 (자막 추출 → 요약 → 키워드)
+4. [Interaction] RAG 기반 채팅 (영상 + 노션 컨텍스트)
+5. [Save] 노션에 요약/대화 저장 (선택)
 ```
 
 ---
 
-## 4. 예외 처리 (Exception Handling)
+## 2. 상세 기능 명세 (구현 완료)
+
+### F-01. Notion 연동 및 동기화
+
+사용자의 Notion 워크스페이스를 연결하고 페이지를 벡터 DB에 동기화합니다.
+
+| **항목** | **상세 로직** |
+| --- | --- |
+| **Input** | Notion OAuth 인증 |
+| **Process** | 1. **OAuth 인증**: `/api/v1/notion/auth` → Notion 로그인 → 콜백으로 access_token 수신<br>2. **페이지 로드**: `/api/v1/notion/search/metadata`로 전체 페이지 목록 조회 (최대 50개)<br>3. **벡터 DB 동기화**: `/api/v1/notion/sync-all-pages`로 백그라운드 동기화 시작<br>4. **청킹**: 마크다운 헤딩 기준 분할 (min: 200자, max: 900자)<br>5. **임베딩**: sentence-transformers로 벡터화 → ChromaDB 저장 |
+| **Output** | 벡터 DB에 노션 청크 저장 완료 |
+
+**동기화 진행 상태**:
+- `/api/v1/notion/sync-status/{task_id}`로 실시간 조회
+- 프론트엔드 상단에 진행률 표시 (`GlobalSyncIndicator`)
+
+### F-02. 영상 데이터 수집 및 전처리 (Video Ingestion)
+
+| **항목** | **상세 로직** |
+| --- | --- |
+| **Input** | YouTube URL (String) |
+| **Validation** | 정규식 검증: `youtube.com`, `youtu.be`, `shorts` 도메인 확인 |
+| **Process** | 1. **메타데이터 추출**: yt-dlp로 제목, 채널명, 길이, 썸네일 추출<br>2. **자막 추출**:<br>&nbsp;&nbsp;- Case A: youtube-transcript-api로 공식/자동 자막 (ko, en 우선)<br>&nbsp;&nbsp;- Case B: 실패 시 yt-dlp --write-auto-subs<br>&nbsp;&nbsp;- Case C: 자막 없으면 yt-dlp 오디오 다운로드 → Whisper.cpp STT<br>3. **청킹**: 타임스탬프 기준 분할 (30초~2분 단위) |
+| **Output** | `VideoMetadata`, `TranscriptChunk[]` |
+
+**구현 위치**: `app/services/youtube.py`, `app/agents/video_analyst/`
+
+### F-03. 지능형 요약 및 분석 (Analysis Agent)
+
+| **항목** | **상세 로직** |
+| --- | --- |
+| **Input** | 전체 자막 텍스트 |
+| **Process** | 1. **섹션 분할**: LLM이 논리적 흐름이 바뀌는 지점 감지<br>2. **챕터별 요약**: 각 섹션마다 소제목 + 핵심 포인트 (Bullet points)<br>3. **키워드 추출**: 영상 내용 기반 Top 3 키워드<br>4. **한 줄 요약**: 전체 내용 1문장 압축 |
+| **Output** | `VideoSummary { one_line_summary, sections[] }`, `keywords[]` |
+
+**프롬프트 예시**:
+```
+당신은 유튜브 영상 분석 전문가입니다.
+1. 전체 내용을 한 문장으로 요약하세요.
+2. 논리적 흐름이 바뀌는 지점을 기준으로 섹션을 나누세요.
+3. 각 섹션은 '타임스탬프 - 소제목 - 핵심 포인트' 형식으로 출력하세요.
+4. 핵심 키워드 3개를 추출하세요.
+```
+
+### F-04. RAG 기반 컨텍스트 검색 (Librarian Agent)
+
+영상 내용과 노션 지식을 통합 검색합니다.
+
+| **항목** | **상세 로직** |
+| --- | --- |
+| **Input** | 사용자 질문 (Query) |
+| **Process** | 1. **Bi-Encoder 검색**: <br>&nbsp;&nbsp;- video_chunks에서 유사 청크 15개<br>&nbsp;&nbsp;- notion_chunks에서 유사 청크 15개<br>2. **Cross-Encoder Re-ranking**:<br>&nbsp;&nbsp;- 30개 후보를 ms-marco 모델로 재점수화<br>&nbsp;&nbsp;- 점수 기준 정렬<br>3. **Top K 반환**: 상위 5개 컨텍스트 |
+| **Output** | `SearchResult[] { document, score, rerank_score, source_type, metadata }` |
+
+**구현 위치**: `app/agents/agent_librarian/services/rag.py`
+
+### F-05. RAG 기반 채팅 (Chatbot Agent)
+
+| **항목** | **상세 로직** |
+| --- | --- |
+| **Input** | 사용자 메시지, 영상 컨텍스트, 채팅 히스토리 |
+| **Process** | 1. **컨텍스트 검색**: `search_contexts()` 호출<br>2. **프롬프트 구성**: 영상 요약 + RAG 결과 + 히스토리<br>3. **응답 생성**: GPT-4o-mini 스트리밍 |
+| **Output** | 스트리밍 응답 (SSE) |
+
+**응답 포맷**:
+- 영상 관련 질문: 타임스탬프 링크 포함
+- 노션 관련 질문: 출처 문서 제목 표시
+- 무관한 질문: "영상/노션에서 관련 내용을 찾지 못했습니다"
+
+### F-06. 대화 요약 (Dialogue Summary Agent)
+
+| **항목** | **상세 로직** |
+| --- | --- |
+| **Input** | 채팅 히스토리 |
+| **Process** | 1. 대화 내용 분석<br>2. 주제별 그룹화<br>3. 마크다운 형식 요약 생성 |
+| **Output** | 노션 저장용 마크다운 문서 |
+
+### F-07. 노션 페이지 생성
+
+| **항목** | **상세 로직** |
+| --- | --- |
+| **Input** | 제목, 마크다운 본문, 대상 DB ID |
+| **Process** | 1. 마크다운 → Notion 블록 변환<br>2. `pages.create` API 호출<br>3. 새 페이지 즉시 벡터 DB에 추가 |
+| **Output** | 생성된 페이지 URL |
+
+---
+
+## 3. 데이터 구조 명세
+
+### 3.1 영상 분석 결과
+
+```typescript
+interface VideoAnalysisResult {
+  success: boolean;
+  metadata: {
+    video_id: string;
+    title: string;
+    channel: string;
+    duration: number;
+    thumbnail_url: string;
+    published_at: string;
+  };
+  summary: {
+    one_line_summary: string;
+    sections: Array<{
+      title: string;
+      timestamp: string;
+      points: string[];
+    }>;
+  };
+  keywords: string[];
+  transcript_chunks: Array<{
+    text: string;
+    start: number;
+    end: number;
+  }>;
+}
+```
+
+### 3.2 RAG 검색 결과
+
+```typescript
+interface SearchResult {
+  id: string;
+  document: string;
+  score: number;           // Bi-Encoder 점수
+  rerank_score: number;    // Cross-Encoder 점수
+  source_type: 'video' | 'notion';
+  metadata: {
+    // video
+    video_id?: string;
+    video_title?: string;
+    formatted_timestamp?: string;
+    timestamp_link?: string;
+    // notion
+    ndoc_id?: string;
+    ndoc_title?: string;
+    url?: string;
+  };
+}
+```
+
+### 3.3 노션 동기화 상태
+
+```typescript
+interface SyncStatus {
+  status: 'pending' | 'processing' | 'completed' | 'failed';
+  progress: number;  // 완료된 페이지 수
+  total: number;     // 전체 페이지 수
+  error?: string;
+}
+```
+
+---
+
+## 4. 예외 처리
 
 | **상황** | **에러 코드** | **처리 시나리오** |
 | --- | --- | --- |
-| **유효하지 않은 URL** | `ERR_INVALID_URL` | "유효한 유튜브 링크가 아닙니다." 토스트 메시지 출력 |
-| **자막 생성 실패** | `ERR_STT_FAILED` | Whisper API 오류 시, "오디오 분석에 실패했습니다. 잠시 후 다시 시도해주세요." 출력 (재시도 로직 3회) |
-| **노션 속성 불일치** | `WARN_SCHEMA_MISMATCH` | 사용자의 DB 속성(Option)에 없는 키워드가 생성될 경우, 프리뷰에서 'New' 배지로 표시하여 사용자 확인 유도 |
-| **API Rate Limit** | `ERR_NOTION_RATE` | 노션 API 429 에러 발생 시, 백엔드 큐(Queue)에서 지수 백오프(Exponential Backoff)로 재요청 |
+| **유효하지 않은 URL** | `ERR_INVALID_URL` | "유효한 유튜브 링크가 아닙니다." 토스트 메시지 |
+| **자막 추출 실패** | `ERR_TRANSCRIPT_FAILED` | Whisper STT로 폴백, 실패 시 에러 메시지 |
+| **노션 인증 만료** | `ERR_NOTION_AUTH` | 재인증 유도 |
+| **동기화 실패** | `ERR_SYNC_FAILED` | 부분 성공한 페이지까지 저장, 실패 목록 표시 |
+| **API Rate Limit** | `ERR_RATE_LIMIT` | 지수 백오프 재시도 |
+| **벡터 DB 오류** | `ERR_VECTOR_STORE` | 에러 로그 + 사용자에게 재시도 안내 |
 
 ---
 
-## 5. UI/UX 요구사항 (Non-Functional)
+## 5. UI/UX 요구사항
 
-- **Streaming UI**: 분석 및 요약이 진행되는 동안, 완료된 텍스트부터 실시간으로 화면에 뿌려져야 함 (Loading Spinner만 돌면 이탈률 증가).
-- **Editable Preview**: AI가 매핑한 태그나 요약 내용은 저장하기 전에 사용자가 직접 수정할 수 있어야 함.
-- **One-Click Relation**: 추천된 과거 문서(RAG 결과)를 클릭 한 번으로 현재 페이지의 DB에 추가할 수 있어야 함.
+### 5.1 스트리밍 UI
+- **단계별 로딩**: "자막 추출 중..." → "요약 생성 중..." → "완료"
+- **채팅 스트리밍**: 한 글자씩 타자 치듯 생성 (ChatGPT 스타일)
+
+### 5.2 동기화 진행률
+- **화면 상단 고정**: 진행률 바 + 현재/전체 페이지 수
+- **완료 시**: 토스트 메시지 + 자동 숨김
+
+### 5.3 검색 결과 표시
+- **출처 구분**: 영상 (타임스탬프 링크) vs 노션 (페이지 링크)
+- **유사도 점수**: 선택적 표시 (디버그 모드)
+
+### 5.4 타임스탬프 클릭
+- 요약/채팅 응답의 타임스탬프 클릭 시 → 영상 해당 시점으로 이동
+
+---
+
+## 6. 성능 지표
+
+| **항목** | **목표** | **현재 상태** |
+| --- | --- | --- |
+| 영상 분석 시간 (10분 영상) | < 30초 | ✅ 달성 |
+| RAG 검색 시간 | < 500ms | ✅ 달성 |
+| 채팅 첫 토큰 응답 | < 1초 | ✅ 달성 |
+| 노션 동기화 (페이지당) | < 2초 | ✅ 달성 |
+| 노션 동기화 성공률 | > 90% | ✅ 25/25 (100%) |
+
+---
+
+## 7. 현재 벡터 DB 상태
+
+| **컬렉션** | **청크 수** | **문서 수** |
+| --- | --- | --- |
+| video_chunks | 1 | 1 |
+| notion_chunks | 137 | 25 |

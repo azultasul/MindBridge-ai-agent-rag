@@ -117,7 +117,7 @@ def split_markdown(md: str, min_len: int = 200, max_len: int = 900) -> List[str]
     마크다운 텍스트를 헤딩 기준으로 청크 분할
 
     전략:
-    - 모든 헤딩(H1, H2, H3)에서 분할
+    - H1 헤딩에서만 분할 (H2, H3 등은 같은 청크에 포함)
     - 헤딩만 있고 내용 없음 → 다음 청크와 병합
     - 직전 상위 헤딩을 [prefix]로 추가
     - min_len 미만 → 다음 청크와 병합
@@ -187,19 +187,27 @@ def split_markdown(md: str, min_len: int = 200, max_len: int = 900) -> List[str]
             level = len(heading_match.group(1))
             heading_text = heading_match.group(2).strip()
 
-            # 버퍼에 내용이 있으면 먼저 저장
-            if has_content(buf):
-                save_buffer()
+            # H1에서만 새 청크 시작 (H2, H3 등은 같은 청크에 포함)
+            if level == 1:
+                # 버퍼에 내용이 있으면 먼저 저장
+                if has_content(buf):
+                    save_buffer()
 
-            # 헤딩 스택 업데이트 (현재 레벨 미만만 유지 후 현재 추가)
-            heading_stack_new = {l: h for l, h in heading_stack.items() if l < level}
-            heading_stack_new[level] = heading_text
-            heading_stack.clear()
-            heading_stack.update(heading_stack_new)
+                # 헤딩 스택 초기화 후 H1 추가
+                heading_stack.clear()
+                heading_stack[level] = heading_text
 
-            # 새 버퍼 시작
-            buf = [line]
-            buf_heading_level = level
+                # 새 버퍼 시작
+                buf = [line]
+                buf_heading_level = level
+            else:
+                # H2 이하는 버퍼에 추가 (같은 청크에 포함)
+                buf.append(line)
+                # 헤딩 스택 업데이트 (컨텍스트 추적용)
+                heading_stack_new = {l: h for l, h in heading_stack.items() if l < level}
+                heading_stack_new[level] = heading_text
+                heading_stack.clear()
+                heading_stack.update(heading_stack_new)
         else:
             buf.append(line)
 
