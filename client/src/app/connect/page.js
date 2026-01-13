@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { useNotionStore } from "@/stores/notionStore";
 import { useHydration } from "@/hooks/useHydration";
 import { useNotionAuth } from "@/hooks/useNotionAuth";
+import { syncAllNotionPages } from "@/lib/notionApi";
 
 export default function ConnectPage() {
   const router = useRouter();
   const isHydrated = useHydration(useNotionStore);
   const isConnected = useNotionStore((state) => state.isConnected);
+  const startSync = useNotionStore((state) => state.startSync);
   const { connect } = useNotionAuth();
   const [isConnecting, setIsConnecting] = useState(false);
 
@@ -124,7 +126,18 @@ export default function ConnectPage() {
           onClick={async () => {
             setIsConnecting(true);
             try {
-              await connect();
+              const { accessToken } = await connect();
+
+              // OAuth 성공 후 전체 페이지 동기화 시작
+              if (accessToken) {
+                try {
+                  const { taskId } = await syncAllNotionPages(accessToken);
+                  startSync(taskId, 0); // total은 나중에 업데이트됨
+                } catch (syncError) {
+                  console.error("동기화 시작 실패:", syncError);
+                  // 동기화 실패해도 연결은 성공 처리
+                }
+              }
             } catch (error) {
               console.error("Notion 연결 실패:", error);
             } finally {
