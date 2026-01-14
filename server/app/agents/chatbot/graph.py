@@ -105,6 +105,17 @@ def search_relevant_segments(
             metadata = item.get("metadata", {})
             source_type = item.get("source_type", "video")
             start_time = metadata.get("start", 0.0)
+            if source_type == "video":
+                print(
+                    "[RAG Search] meta",
+                    {
+                        "start": start_time,
+                        "formatted_timestamp": metadata.get("formatted_timestamp"),
+                        "timestamp_link": metadata.get("timestamp_link"),
+                        "video_id": metadata.get("video_id"),
+                        "segment_id": metadata.get("segment_id"),
+                    },
+                )
 
             formatted_result = {
                 "text": item.get("document", ""),

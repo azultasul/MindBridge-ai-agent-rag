@@ -4,15 +4,16 @@ ChromaDB 기반 벡터 저장소 (Persistent)
 - video_chunks: 영상 자막 청크
 - notion_chunks: 노션 문서 청크
 
-임베딩 모델: sentence-transformers/all-MiniLM-L6-v2 (384차원)
+임베딩 모델: OpenAI text-embedding-3-large (3072차원)
 """
 
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
 import chromadb
-from sentence_transformers import SentenceTransformer
+from langchain_openai import OpenAIEmbeddings
 
+from app.core.config import settings
 from app.services.youtube import chunk_for_vector_db, format_timestamp
 
 
@@ -29,8 +30,8 @@ class VectorStore:
     COLLECTION_VIDEO_CHUNKS = "video_chunks"
     COLLECTION_NOTION_CHUNKS = "notion_chunks"
 
-    # 임베딩 모델
-    EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+    # 임베딩 모델 (OpenAI)
+    EMBEDDING_MODEL = "text-embedding-3-large"
 
     def __new__(cls):
         """싱글톤 인스턴스 생성."""
@@ -67,7 +68,10 @@ class VectorStore:
     def embedding_model(self):
         """임베딩 모델 (지연 초기화)."""
         if self._embedding_model is None:
-            self._embedding_model = SentenceTransformer(self.EMBEDDING_MODEL)
+            self._embedding_model = OpenAIEmbeddings(
+                model=self.EMBEDDING_MODEL,
+                api_key=settings.OPENAI_API_KEY,
+            )
         return self._embedding_model
 
     # ============================================================
@@ -76,15 +80,13 @@ class VectorStore:
 
     def embed(self, text: str) -> List[float]:
         """단일 텍스트를 임베딩 벡터로 변환."""
-        embedding = self.embedding_model.encode(text, convert_to_numpy=True)
-        return embedding.tolist()
+        return self.embedding_model.embed_query(text)
 
     def embed_batch(self, texts: List[str]) -> List[List[float]]:
         """여러 텍스트를 배치로 임베딩 벡터로 변환."""
         if not texts:
             return []
-        embeddings = self.embedding_model.encode(texts, convert_to_numpy=True)
-        return embeddings.tolist()
+        return self.embedding_model.embed_documents(texts)
 
     @property
     def video_collection(self):

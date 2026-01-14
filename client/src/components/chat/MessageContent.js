@@ -69,6 +69,11 @@ export default function MessageContent({ content, role = "assistant" }) {
   // 링크 클릭 핸들러
   const handleLinkClick = (e, href) => {
     const timestamp = extractYouTubeTimestamp(href);
+    console.log("[MessageContent] link click", {
+      href,
+      timestamp,
+      videoId: metadata?.video_id,
+    });
     if (timestamp !== null) {
       e.preventDefault();
       seekTo(timestamp);

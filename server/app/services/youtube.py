@@ -158,6 +158,7 @@ def get_transcript(video_id: str) -> list[TranscriptSegment]:
 
     with tempfile.TemporaryDirectory() as tmpdir:
         output_path = Path(tmpdir) / "subtitle"
+        output_path.mkdir(parents=True, exist_ok=True)
 
         # yt-dlp 기본 인자 (쿠키 포함)
         base_args = _get_yt_dlp_base_args()
@@ -179,7 +180,7 @@ def get_transcript(video_id: str) -> list[TranscriptSegment]:
                 text=True,
             )
             print(f"  [자막] yt-dlp 완료: {time.time() - start_time:.1f}초")
-            downloaded_files = list(Path(tmpdir).glob("*"))
+            downloaded_files = list(output_path.glob("*"))
             print(f"  [자막] 다운로드된 파일: {[f.name for f in downloaded_files]}")
 
         except subprocess.CalledProcessError as e:
@@ -189,7 +190,7 @@ def get_transcript(video_id: str) -> list[TranscriptSegment]:
             return get_transcript_via_whisper(video_id)
 
         # 다운로드된 자막 파일 찾기
-        subtitle_files = list(Path(tmpdir).glob("*.json3"))
+        subtitle_files = list(output_path.glob("*.json3"))
         if not subtitle_files:
             # 자막이 없으면 Whisper 폴백
             print(f"  [자막] 자막 파일 없음, Whisper 폴백...")

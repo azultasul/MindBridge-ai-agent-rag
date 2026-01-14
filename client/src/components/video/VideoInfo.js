@@ -22,6 +22,12 @@ export default function VideoInfo() {
   const [iframeKey, setIframeKey] = useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  useEffect(() => {
+    if (metadata?.video_id) {
+      console.log("video_id:", metadata.video_id);
+    }
+  }, [metadata?.video_id]);
+
   // 초기 iframe src 설정
   useEffect(() => {
     if (!metadata?.video_id) return;
@@ -40,6 +46,7 @@ export default function VideoInfo() {
     )}&autoplay=1&enablejsapi=1`;
 
     const timer = setTimeout(() => {
+      console.log("[VideoInfo] seek", { seekTime, newSrc });
       setIframeSrc(newSrc);
       setIframeKey((prev) => prev + 1);
       clearSeekTime();

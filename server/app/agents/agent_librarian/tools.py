@@ -675,6 +675,106 @@ def search_contexts(
 
 
 # ============================================================
+# [5] 키워드 기반 노션 문서 검색
+# ============================================================
+
+def search_notion_by_keyword(
+    keyword: str,
+    top_k: int = 5
+) -> Dict[str, Any]:
+    """
+    키워드로 노션 문서 검색
+
+    사용자가 키워드 클릭 후 "노션에서 찾아줘"를 선택했을 때 호출됩니다.
+    노션 청크만 검색하여 관련 문서를 반환합니다.
+
+    Args:
+        keyword: 검색 키워드
+        top_k: 반환할 결과 수
+
+    Returns:
+        {
+            "success": bool,
+            "keyword": str,
+            "results": [
+                {
+                    "ndoc_id": str,
+                    "ndoc_title": str,
+                    "url": str,
+                    "text": str,
+                    "score": float
+                }
+            ],
+            "error": str | None
+        }
+    """
+    try:
+        if not keyword:
+            return {
+                "success": False,
+                "keyword": keyword,
+                "results": [],
+                "error": "키워드가 비어있습니다"
+            }
+
+        chroma = get_vector_store()
+
+        # 노션 청크에서만 검색
+        results = chroma.search_notion_chunks(
+            query=keyword,
+            top_k=top_k * 2  # 중복 제거를 위해 더 많이 가져옴
+        )
+
+        if not results:
+            return {
+                "success": True,
+                "keyword": keyword,
+                "results": [],
+                "error": None
+            }
+
+        # 문서별로 그룹화하여 최고 점수 청크 선택
+        doc_best = {}
+        for r in results:
+            metadata = r.get("metadata", {})
+            ndoc_id = metadata.get("ndoc_id", "")
+            if not ndoc_id:
+                continue
+
+            score = r.get("score", 0)
+            if ndoc_id not in doc_best or score > doc_best[ndoc_id]["score"]:
+                doc_best[ndoc_id] = {
+                    "ndoc_id": ndoc_id,
+                    "ndoc_title": metadata.get("ndoc_title", ""),
+                    "url": metadata.get("url", ""),
+                    "text": r.get("document", ""),
+                    "score": score
+                }
+
+        # 점수순 정렬
+        sorted_docs = sorted(
+            doc_best.values(),
+            key=lambda x: x["score"],
+            reverse=True
+        )[:top_k]
+
+        return {
+            "success": True,
+            "keyword": keyword,
+            "results": sorted_docs,
+            "error": None
+        }
+
+    except Exception as e:
+        return {
+            "success": False,
+            "keyword": keyword,
+            "results": [],
+            "error": str(e)
+        }
+
+
+# ============================================================
 # 유틸리티 함수
 # ============================================================
 
