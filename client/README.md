@@ -24,10 +24,8 @@ client/
      │  ├─ layout.js             # 루트 레이아웃
      │  └─ page.js               # 홈 페이지 UI
      ├─ components/              # UI 컴포넌트
-     ├─ data/                    # 정적 데이터/목업
      ├─ hooks/                   # 커스텀 훅
-     ├─ lib/                     # API/유틸리티
-     └─ styles/                  # 추가 스타일 리소스
+     └─ lib/                     # API/유틸리티
 ```
 
 ## Quickstart

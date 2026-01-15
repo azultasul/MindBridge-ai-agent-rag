@@ -82,7 +82,7 @@ export default function AnalyzePage() {
               <h2 className="text-2xl font-bold text-white">영상 분석 중...</h2>
               <p className="text-slate-300">{currentStep.label}</p>
               <p className="text-sm text-slate-400">
-                영상 길이에 따라 2~4분 정도 소요될 수 있습니다.
+                영상 길이에 따라 1~4분 정도 소요될 수 있습니다.
               </p>
             </div>
             <AnalysisProgressBar

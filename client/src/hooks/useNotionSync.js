@@ -1,87 +1,68 @@
+"use client";
+
 import { useEffect, useRef } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useNotionStore } from "@/stores/notionStore";
-import { getSyncStatus } from "@/lib/notionApi";
+import {
+  getSyncStatus,
+  syncNotionPages,
+  syncAllNotionPages,
+  fetchPagesContent,
+} from "@/lib/notionApi";
 
 /**
  * 노션 페이지 동기화 상태를 polling으로 추적하는 훅
  *
- * - syncTaskId가 있고 isSyncing()이 true일 때만 polling 시작
- * - 2초마다 상태 조회
+ * - syncTaskId가 있고 isSyncing이 true일 때만 polling 시작
+ * - 2초마다 상태 조회 (useQuery refetchInterval 사용)
  * - 완료/실패 시 polling 중지
- * - 완료 시 5초 후 자동으로 상태 초기화
- * - 5분 타임아웃 (서버 재시작 등의 경우)
+ * - 5분 타임아웃
  */
 export function useNotionSync() {
-  // 개별 selector 사용 (객체 반환 대신)
   const syncStatus = useNotionStore((state) => state.syncStatus);
   const syncTaskId = useNotionStore((state) => state.syncTaskId);
   const syncProgress = useNotionStore((state) => state.syncProgress);
   const syncTotal = useNotionStore((state) => state.syncTotal);
   const syncError = useNotionStore((state) => state.syncError);
   const clearSync = useNotionStore((state) => state.clearSync);
+  const updateSyncProgress = useNotionStore((state) => state.updateSyncProgress);
 
-  const pollIntervalRef = useRef(null);
   const timeoutRef = useRef(null);
 
-  useEffect(() => {
-    // 동기화 중이 아니면 polling 중지
-    const isCurrentlySyncing = syncStatus === "processing" || syncStatus === "pending";
+  const isCurrentlySyncing = syncStatus === "processing" || syncStatus === "pending";
 
-    if (!isCurrentlySyncing || !syncTaskId) {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
-      }
+  // useQuery로 polling 구현
+  const { data } = useQuery({
+    queryKey: ["notion-sync-status", syncTaskId],
+    queryFn: () => getSyncStatus(syncTaskId),
+    enabled: !!syncTaskId && isCurrentlySyncing,
+    refetchInterval: isCurrentlySyncing ? 2000 : false,
+    refetchIntervalInBackground: false,
+  });
+
+  // 데이터가 변경되면 store 업데이트
+  useEffect(() => {
+    if (data) {
+      const { status, progress, total, error } = data;
+      updateSyncProgress(status, progress, total, error);
+    }
+  }, [data, updateSyncProgress]);
+
+  // 5분 타임아웃 처리
+  useEffect(() => {
+    if (isCurrentlySyncing && syncTaskId) {
+      timeoutRef.current = setTimeout(() => {
+        updateSyncProgress("failed", syncProgress, syncTotal, "동기화 시간 초과");
+      }, 5 * 60 * 1000);
+    }
+
+    return () => {
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
         timeoutRef.current = null;
       }
-      return;
-    }
-
-    // Polling 시작 (2초마다)
-    pollIntervalRef.current = setInterval(async () => {
-      try {
-        const { status, progress, total, error } = await getSyncStatus(syncTaskId);
-
-        // Store에서 직접 함수 가져오기 (total도 전달)
-        useNotionStore.getState().updateSyncProgress(status, progress, total, error);
-
-        // 완료 또는 실패 시 polling 중지 (상태는 유지)
-        if (status === "completed" || status === "failed") {
-          if (pollIntervalRef.current) {
-            clearInterval(pollIntervalRef.current);
-            pollIntervalRef.current = null;
-          }
-        }
-      } catch (error) {
-        console.error("Failed to poll sync status:", error);
-        // 에러 발생해도 계속 polling (네트워크 일시 오류 가능)
-      }
-    }, 2000);
-
-    // 5분 타임아웃 (서버 재시작 등으로 task가 사라진 경우)
-    timeoutRef.current = setTimeout(() => {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
-      }
-      useNotionStore.getState().updateSyncProgress("failed", syncProgress, null, "동기화 시간 초과");
-    }, 5 * 60 * 1000);
-
-    // Cleanup
-    return () => {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-      }
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
     };
-  }, [syncTaskId, syncStatus, syncProgress]); // 함수들은 의존성에서 제거
-
-  // isSyncing을 값으로 계산 (매번 새로운 함수 참조 방지)
-  const isCurrentlySyncing = syncStatus === "processing" || syncStatus === "pending";
+  }, [syncTaskId, isCurrentlySyncing, syncProgress, syncTotal, updateSyncProgress]);
 
   return {
     syncStatus,
@@ -91,4 +72,55 @@ export function useNotionSync() {
     isSyncing: isCurrentlySyncing,
     clearSync,
   };
+}
+
+/**
+ * 선택된 페이지 동기화 시작 mutation
+ */
+export function useSyncNotionPages() {
+  const accessToken = useNotionStore((state) => state.accessToken);
+  const startSync = useNotionStore((state) => state.startSync);
+
+  return useMutation({
+    mutationFn: (pageIds) => syncNotionPages(accessToken, pageIds),
+    onSuccess: (data, variables) => {
+      if (data.taskId) {
+        startSync(data.taskId, variables.length);
+      }
+    },
+  });
+}
+
+/**
+ * 전체 페이지 동기화 시작 mutation
+ */
+export function useSyncAllNotionPages() {
+  const accessToken = useNotionStore((state) => state.accessToken);
+  const startSync = useNotionStore((state) => state.startSync);
+
+  return useMutation({
+    mutationFn: () => syncAllNotionPages(accessToken),
+    onSuccess: (data) => {
+      if (data.taskId) {
+        startSync(data.taskId, 0);
+      }
+    },
+  });
+}
+
+/**
+ * 페이지 컨텐츠 가져오기 mutation
+ */
+export function useFetchPagesContent() {
+  const accessToken = useNotionStore((state) => state.accessToken);
+  const updatePagesContent = useNotionStore((state) => state.updatePagesContent);
+
+  return useMutation({
+    mutationFn: (pageIds) => fetchPagesContent(accessToken, pageIds),
+    onSuccess: (data) => {
+      if (data.success && data.pages?.length > 0) {
+        updatePagesContent(data.pages);
+      }
+    },
+  });
 }

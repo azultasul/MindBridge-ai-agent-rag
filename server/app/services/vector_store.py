@@ -4,7 +4,7 @@ ChromaDB 기반 벡터 저장소 (Persistent)
 - video_chunks: 영상 자막 청크
 - notion_chunks: 노션 문서 청크
 
-임베딩 모델: OpenAI text-embedding-3-large (3072차원)
+임베딩 모델: OpenAI text-embedding-3-small (3072차원)
 """
 
 from pathlib import Path
@@ -31,7 +31,7 @@ class VectorStore:
     COLLECTION_NOTION_CHUNKS = "notion_chunks"
 
     # 임베딩 모델 (OpenAI)
-    EMBEDDING_MODEL = "text-embedding-3-large"
+    EMBEDDING_MODEL = "text-embedding-3-small"
 
     def __new__(cls):
         """싱글톤 인스턴스 생성."""

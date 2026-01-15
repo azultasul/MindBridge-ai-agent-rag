@@ -3,7 +3,11 @@
 import { useState, useEffect } from "react";
 import { useNotionStore } from "@/stores/notionStore";
 import { useNotionPages } from "@/hooks/useNotionPages";
-import { fetchPagesContent, syncNotionPages, syncAllNotionPages } from "@/lib/notionApi";
+import {
+  useSyncNotionPages,
+  useSyncAllNotionPages,
+  useFetchPagesContent,
+} from "@/hooks/useNotionSync";
 
 const MAX_PAGES = 50; // 최대 선택 가능 페이지 수
 
@@ -11,17 +15,20 @@ export default function NotionPageSelector({ onComplete, isOnboarding = false })
   const [step, setStep] = useState("choice");  // 'choice' | 'loading-all' | 'search-mode' | 'searching' | 'listing'
   const [searchMode, setSearchMode] = useState(null);  // 'title' | 'content'
   const [searchQuery, setSearchQuery] = useState("");
-  const [isFetchingContent, setIsFetchingContent] = useState(false);
 
   const { pages, isLoading, search, searchByContent, refetch } =
     useNotionPages();
 
+  // TanStack Query mutations
+  const syncPagesMutation = useSyncNotionPages();
+  const syncAllMutation = useSyncAllNotionPages();
+  const fetchContentMutation = useFetchPagesContent();
+
+  const isFetchingContent = syncPagesMutation.isPending || syncAllMutation.isPending || fetchContentMutation.isPending;
+
   // 개별 selector 사용 (객체 반환 대신)
   const selectedPages = useNotionStore((state) => state.selectedPages);
   const togglePageSelection = useNotionStore((state) => state.togglePageSelection);
-  const accessToken = useNotionStore((state) => state.accessToken);
-  const updatePagesContent = useNotionStore((state) => state.updatePagesContent);
-  const startSync = useNotionStore((state) => state.startSync);
 
   // Step 2a: 로딩이 완료되면 자동으로 listing으로 이동
   useEffect(() => {
@@ -31,55 +38,46 @@ export default function NotionPageSelector({ onComplete, isOnboarding = false })
   }, [step, isLoading, pages.length]);
 
   // 완료 버튼 핸들러 - 선택된 페이지의 content 가져오기
-  const handleComplete = async () => {
+  const handleComplete = () => {
     if (selectedPages.length === 0) {
       onComplete();
       return;
     }
 
-    setIsFetchingContent(true);
-    try {
-      const pageIds = selectedPages.map((page) => page.id);
+    const pageIds = selectedPages.map((page) => page.id);
 
-      // 온보딩 모드일 때만 백그라운드 동기화 시작
-      if (isOnboarding) {
-        // 백그라운드 동기화 시작
-        const { taskId } = await syncNotionPages(accessToken, pageIds);
-        startSync(taskId, selectedPages.length);
-
-        // 즉시 완료 (로딩 없음)
-        onComplete();
-      } else {
-        // 기존 방식: 프론트엔드에 저장만
-        const result = await fetchPagesContent(accessToken, pageIds);
-
-        if (result.success && result.pages.length > 0) {
-          updatePagesContent(result.pages);
-        }
-
-        onComplete();
-      }
-    } catch (error) {
-      console.error("Failed to complete:", error);
-      // 에러가 발생해도 onComplete 호출
-      onComplete();
-    } finally {
-      setIsFetchingContent(false);
+    // 온보딩 모드일 때만 백그라운드 동기화 시작
+    if (isOnboarding) {
+      syncPagesMutation.mutate(pageIds, {
+        onSuccess: () => onComplete(),
+        onError: (error) => {
+          console.error("Failed to start sync:", error);
+          onComplete();
+        },
+      });
+    } else {
+      // 기존 방식: 프론트엔드에 저장만
+      fetchContentMutation.mutate(pageIds, {
+        onSuccess: () => onComplete(),
+        onError: (error) => {
+          console.error("Failed to fetch content:", error);
+          onComplete();
+        },
+      });
     }
   };
 
   // "전체 페이지 불러오기" 핸들러 - 온보딩 모드일 때 바로 백그라운드 동기화 시작
-  const handleSyncAllPages = async () => {
+  const handleSyncAllPages = () => {
     if (isOnboarding) {
       // 온보딩 모드: 바로 백그라운드 동기화 시작하고 모달 닫기
-      try {
-        const { taskId } = await syncAllNotionPages(accessToken);
-        startSync(taskId, 0); // total은 나중에 업데이트됨
-        onComplete();
-      } catch (error) {
-        console.error("Failed to start sync:", error);
-        onComplete(); // 에러가 발생해도 모달 닫기
-      }
+      syncAllMutation.mutate(undefined, {
+        onSuccess: () => onComplete(),
+        onError: (error) => {
+          console.error("Failed to start sync:", error);
+          onComplete();
+        },
+      });
     } else {
       // 기존 모드: 페이지 목록 표시
       setStep("loading-all");
