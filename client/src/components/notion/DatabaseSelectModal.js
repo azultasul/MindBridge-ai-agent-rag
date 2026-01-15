@@ -7,7 +7,7 @@ import {
   fetchNotionDatabases,
   fetchNotionDatabaseSchema,
   createNotionPage,
-} from "@/lib/api";
+} from "@/lib/notionApi";
 
 // 지원하는 속성 타입 (입력 가능한 것들만)
 const SUPPORTED_TYPES = [

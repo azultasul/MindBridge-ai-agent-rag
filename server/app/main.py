@@ -1,7 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes.sample import router as sample_router
 from app.api.routes.video import router as video_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.notion import router as notion_router
@@ -33,7 +32,6 @@ def create_app() -> FastAPI:
     )
 
     # 라우터 등록
-    app.include_router(sample_router)
     app.include_router(video_router)
     app.include_router(chat_router)
     app.include_router(notion_router)

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 
-export default function NotionCallbackPage() {
+function NotionCallbackContent() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
@@ -63,5 +63,22 @@ export default function NotionCallbackPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function NotionCallbackPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-slate-50">
+          <div className="text-center">
+            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+            <p className="mt-4 text-slate-600">로딩 중...</p>
+          </div>
+        </div>
+      }
+    >
+      <NotionCallbackContent />
+    </Suspense>
   );
 }

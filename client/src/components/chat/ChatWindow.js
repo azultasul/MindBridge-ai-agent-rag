@@ -4,11 +4,8 @@ import { useRef, useEffect, useState, useCallback } from "react";
 import { useChatStore } from "@/stores/chatStore";
 import { useAnalysisStore } from "@/stores/analysisStore";
 import { useNotionStore } from "@/stores/notionStore";
-import {
-  summarizeDialogue,
-  getNotionAuthUrl,
-  streamChatMessage,
-} from "@/lib/api";
+import { summarizeDialogue, streamChatMessage } from "@/lib/api";
+import { getNotionAuthUrl } from "@/lib/notionApi";
 import ChatInput from "./ChatInput";
 import KeywordOptions from "./KeywordOptions";
 import DatabaseSelectModal from "../notion/DatabaseSelectModal";
