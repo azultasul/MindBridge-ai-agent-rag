@@ -13,7 +13,7 @@ from app.agents.chatbot.prompts import (
     RELATED_DOCS_TEMPLATE,
     NO_CONTEXT_SYSTEM_PROMPT,
 )
-from app.agents.agent_librarian.tools import recommend_docs
+from app.agents.librarian.tools import recommend_docs
 from app.services.vector_store import VectorStore
 
 
@@ -86,7 +86,7 @@ def search_relevant_segments(
     Returns:
         검색 결과 리스트 (텍스트, 타임스탬프, 링크 포함)
     """
-    from app.agents.agent_librarian.tools import search_contexts
+    from app.agents.librarian.tools import search_contexts
     from app.services.youtube import format_timestamp
 
     print(f"\n[RAG Search] Called with query='{query}', video_id='{video_id}' (Cross-Encoder enabled)")

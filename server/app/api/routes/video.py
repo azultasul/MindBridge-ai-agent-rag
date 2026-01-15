@@ -10,7 +10,7 @@ from app.api.schemas.video import (
     VideoRecommendResponse,
 )
 from app.agents.video_analyst import run_video_analyst
-from app.agents.agent_librarian.tools import recommend_docs
+from app.agents.librarian.tools import recommend_docs
 from app.services.vector_store import VectorStore
 
 logger = logging.getLogger(__name__)

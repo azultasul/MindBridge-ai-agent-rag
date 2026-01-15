@@ -5,7 +5,7 @@
 """
 
 from app.services.vector_store import VectorStore
-from app.agents.agent_librarian.services.rag import RAG
+from app.agents.librarian.services.rag import RAG
 
 
 def debug_rag():

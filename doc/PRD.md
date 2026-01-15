@@ -12,11 +12,13 @@
 ## 2. 문제 정의 (Problem Statement)
 
 ### 현재 문제
+
 - **Context Switching:** 영상 학습 중 노션을 켜고 메모하는 과정에서 학습 흐름이 끊김
 - **Low Recall:** 과거에 유사한 내용을 정리했음에도 새 영상을 볼 때 떠오르지 않아 중복 기록
 - **검색 한계:** 노션의 키워드 검색은 의미 기반 검색을 지원하지 않음
 
 ### 해결 방안
+
 - **영상 자동 분석**: URL만 입력하면 자막 추출 → 요약 → 키워드 추출
 - **RAG 통합 검색**: 영상 내용 + 노션 지식을 벡터 DB에서 통합 검색
 - **실시간 Q&A**: 검색된 컨텍스트를 활용한 스트리밍 채팅
@@ -26,17 +28,19 @@
 ## 3. 목표 & 성공 지표 (Goals & Metrics)
 
 ### 3.1 핵심 목표
+
 - **Zero-friction**: URL 붙여넣기 하나로 분석 시작
 - **Knowledge Integration**: 영상과 노션 지식의 양방향 연결
 - **RAG 품질**: Bi-Encoder + Cross-Encoder로 고정밀 검색
 
 ### 3.2 KPI
-| **지표** | **목표** | **현재 상태** |
-| --- | --- | --- |
-| 영상 분석 성공률 | > 95% | ✅ 구현 완료 |
-| RAG 검색 정확도 (Top 5) | > 80% | ✅ 테스트 완료 |
-| 평균 응답 속도 | < 2초 | ✅ 구현 완료 |
-| 노션 동기화 성공률 | > 90% | ✅ 25/25 페이지 (100%) |
+
+| **지표**                | **목표** | **현재 상태**          |
+| ----------------------- | -------- | ---------------------- |
+| 영상 분석 성공률        | > 95%    | ✅ 구현 완료           |
+| RAG 검색 정확도 (Top 5) | > 80%    | ✅ 테스트 완료         |
+| 평균 응답 속도          | < 2초    | ✅ 구현 완료           |
+| 노션 동기화 성공률      | > 90%    | ✅ 25/25 페이지 (100%) |
 
 ---
 
@@ -50,6 +54,7 @@
 ## 5. 유저 시나리오 (구현 완료)
 
 ### 시나리오 A: 최초 설정
+
 1. 웹 서비스 접속 (localhost:3000)
 2. **"노션 연결하기"** 버튼 클릭 → Notion OAuth 인증
 3. 연동된 페이지 목록 표시 → 전체 동기화 시작
@@ -57,17 +62,20 @@
 5. 완료 후 메인 화면으로 이동
 
 ### 시나리오 B: 영상 분석
+
 1. YouTube URL 입력
 2. 분석 진행 (자막 추출 → 요약 → 키워드)
 3. 좌측: 영상 플레이어 + 요약 표시
 4. 우측: 채팅 인터페이스
 
 ### 시나리오 C: RAG 채팅
+
 1. "이 영상에서 Transformer에 대해 설명해줘"
 2. 영상 자막 + 노션 문서에서 관련 컨텍스트 검색
 3. 검색 결과 기반 답변 생성 (타임스탬프 + 노션 출처 포함)
 
 ### 시나리오 D: 노션 저장
+
 1. **"요약 저장"** 또는 **"대화 저장"** 버튼 클릭
 2. 대상 데이터베이스 선택
 3. 마크다운 → Notion 블록 변환 후 저장
@@ -79,56 +87,60 @@
 
 ### 6.1 핵심 기능 (P0) - 구현 완료
 
-| **기능** | **상태** | **구현 위치** |
-| --- | --- | --- |
-| YouTube 자막 추출 | ✅ 완료 | `services/youtube.py` |
-| Whisper STT 폴백 | ✅ 완료 | `services/youtube.py` |
-| 영상 요약 (섹션별) | ✅ 완료 | `agents/video_analyst/` |
-| 키워드 추출 | ✅ 완료 | `agents/video_analyst/` |
-| Notion OAuth | ✅ 완료 | `api/routes/notion.py` |
-| 노션 페이지 동기화 | ✅ 완료 | `services/notion_sync.py` |
-| 벡터 DB (ChromaDB) | ✅ 완료 | `services/vector_store.py` |
-| RAG 검색 (Bi+Cross) | ✅ 완료 | `agents/agent_librarian/` |
-| 스트리밍 채팅 | ✅ 완료 | `agents/chatbot/` |
-| 노션 페이지 생성 | ✅ 완료 | `api/routes/notion.py` |
-| 대화 요약 | ✅ 완료 | `agents/dialogue_summary/` |
+| **기능**            | **상태** | **구현 위치**              |
+| ------------------- | -------- | -------------------------- |
+| YouTube 자막 추출   | ✅ 완료  | `services/youtube.py`      |
+| Whisper STT 폴백    | ✅ 완료  | `services/youtube.py`      |
+| 영상 요약 (섹션별)  | ✅ 완료  | `agents/video_analyst/`    |
+| 키워드 추출         | ✅ 완료  | `agents/video_analyst/`    |
+| Notion OAuth        | ✅ 완료  | `api/routes/notion.py`     |
+| 노션 페이지 동기화  | ✅ 완료  | `services/notion_sync.py`  |
+| 벡터 DB (ChromaDB)  | ✅ 완료  | `services/vector_store.py` |
+| RAG 검색 (Bi+Cross) | ✅ 완료  | `agents/librarian/`        |
+| 스트리밍 채팅       | ✅ 완료  | `agents/chatbot/`          |
+| 노션 페이지 생성    | ✅ 완료  | `api/routes/notion.py`     |
+| 대화 요약           | ✅ 완료  | `agents/dialogue_summary/` |
 
 ### 6.2 개선 완료 (P1)
 
-| **기능** | **상태** | **해결 방법** |
-| --- | --- | --- |
-| 노션 청크 저장 | ✅ 완료 | chunk ID 충돌 수정 + split_markdown 개선 |
-| 동기화 진행률 UI | ✅ 완료 | GlobalSyncIndicator 구현 |
+| **기능**         | **상태** | **해결 방법**                            |
+| ---------------- | -------- | ---------------------------------------- |
+| 노션 청크 저장   | ✅ 완료  | chunk ID 충돌 수정 + split_markdown 개선 |
+| 동기화 진행률 UI | ✅ 완료  | GlobalSyncIndicator 구현                 |
 
 ### 6.3 향후 기능 (P2) - 미구현
 
-| **기능** | **설명** |
-| --- | --- |
-| Schema Mapper | 영상 정보 → Notion DB 속성 자동 매핑 |
-| Notion Relation | 관련 문서 자동 링크 |
-| 증분 동기화 | 변경된 페이지만 업데이트 |
-| 사용자 인증 | 세션/토큰 기반 인증 |
+| **기능**        | **설명**                             |
+| --------------- | ------------------------------------ |
+| Schema Mapper   | 영상 정보 → Notion DB 속성 자동 매핑 |
+| Notion Relation | 관련 문서 자동 링크                  |
+| 증분 동기화     | 변경된 페이지만 업데이트             |
+| 사용자 인증     | 세션/토큰 기반 인증                  |
 
 ---
 
 ## 7. 기술 스택 (구현 완료)
 
 ### Frontend
+
 - **Framework**: Next.js 16 (App Router)
 - **UI**: TailwindCSS 4, React 19
 - **State**: TanStack Query, Zustand
 
 ### Backend
+
 - **Framework**: FastAPI (Python 3.12)
 - **AI Orchestration**: LangGraph 1.0.5, LangChain
 - **LLM**: GPT-4o-mini
 
 ### Vector Search
+
 - **Vector DB**: ChromaDB (PersistentClient)
 - **Bi-Encoder**: sentence-transformers/all-MiniLM-L6-v2
 - **Cross-Encoder**: ms-marco-MiniLM-L-6-v2
 
 ### Integration
+
 - **Notion**: Official API (OAuth 2.0)
 - **YouTube**: yt-dlp, youtube-transcript-api
 - **STT**: Whisper.cpp
@@ -178,12 +190,12 @@
 
 ## 9. 리스크 & 대응 전략
 
-| **리스크** | **대응 전략** | **상태** |
-| --- | --- | --- |
-| 자막 없는 영상 | Whisper.cpp STT 폴백 | ✅ 구현 완료 |
-| RAG 정확도 저하 | Cross-Encoder Re-ranking 적용 | ✅ 구현 완료 |
-| 노션 동기화 실패 | chunk ID 충돌 수정 + split_markdown 개선 | ✅ 해결 완료 |
-| 긴 영상 처리 비용 | 자막 우선 처리, Whisper는 필요시만 | ✅ 구현 완료 |
+| **리스크**        | **대응 전략**                            | **상태**     |
+| ----------------- | ---------------------------------------- | ------------ |
+| 자막 없는 영상    | Whisper.cpp STT 폴백                     | ✅ 구현 완료 |
+| RAG 정확도 저하   | Cross-Encoder Re-ranking 적용            | ✅ 구현 완료 |
+| 노션 동기화 실패  | chunk ID 충돌 수정 + split_markdown 개선 | ✅ 해결 완료 |
+| 긴 영상 처리 비용 | 자막 우선 처리, Whisper는 필요시만       | ✅ 구현 완료 |
 
 ---
 
@@ -194,6 +206,7 @@
 > ✅ **MindBridge**: "당신의 **노션 지식과 영상 내용을 통합 검색**하여, **맥락 있는 Q&A**를 제공합니다."
 
 **Key Enablers:**
+
 - Bi-Encoder + Cross-Encoder RAG 파이프라인
 - 영상 자막 + 노션 문서 통합 벡터 검색
 - 실시간 스트리밍 채팅

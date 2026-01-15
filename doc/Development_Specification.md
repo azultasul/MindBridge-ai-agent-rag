@@ -19,16 +19,16 @@
 
 ### 1.2 기술 스택 (구현 완료)
 
-| **구분** | **기술 스택** | **선정 사유** |
-| --- | --- | --- |
-| **Frontend** | Next.js 16 (App Router), TailwindCSS 4, TanStack Query | React 19 지원, 최신 스트리밍 UI |
-| **Backend** | Python 3.12+, FastAPI, uv | 비동기 처리 우수, LangChain/Graph와의 호환성 최상 |
-| **AI Framework** | **LangGraph 1.0.5**, LangChain | 순환형 에이전트 흐름 제어, State 관리 용이 |
-| **LLM** | GPT-4o-mini (Summary/Chat) | 비용 효율적인 요약 및 대화 처리 |
-| **Vector DB** | **ChromaDB (PersistentClient)** | 로컬 영구 저장, 무료, 빠른 개발 |
-| **Embedding** | sentence-transformers/all-MiniLM-L6-v2 (384차원) | 한국어/영어 지원, 빠른 추론 |
-| **Cross-Encoder** | ms-marco-MiniLM-L-6-v2 | Re-ranking용 고정밀 모델 |
-| **Integration** | Notion API, yt-dlp, youtube-transcript-api, Whisper.cpp | 안정적인 외부 데이터 수집 |
+| **구분**          | **기술 스택**                                           | **선정 사유**                                     |
+| ----------------- | ------------------------------------------------------- | ------------------------------------------------- |
+| **Frontend**      | Next.js 16 (App Router), TailwindCSS 4, TanStack Query  | React 19 지원, 최신 스트리밍 UI                   |
+| **Backend**       | Python 3.12+, FastAPI, uv                               | 비동기 처리 우수, LangChain/Graph와의 호환성 최상 |
+| **AI Framework**  | **LangGraph 1.0.5**, LangChain                          | 순환형 에이전트 흐름 제어, State 관리 용이        |
+| **LLM**           | GPT-4o-mini (Summary/Chat)                              | 비용 효율적인 요약 및 대화 처리                   |
+| **Vector DB**     | **ChromaDB (PersistentClient)**                         | 로컬 영구 저장, 무료, 빠른 개발                   |
+| **Embedding**     | sentence-transformers/all-MiniLM-L6-v2 (384차원)        | 한국어/영어 지원, 빠른 추론                       |
+| **Cross-Encoder** | ms-marco-MiniLM-L-6-v2                                  | Re-ranking용 고정밀 모델                          |
+| **Integration**   | Notion API, yt-dlp, youtube-transcript-api, Whisper.cpp | 안정적인 외부 데이터 수집                         |
 
 ---
 
@@ -45,7 +45,7 @@ server/
 │   │   ├── chatbot/             # 대화 에이전트
 │   │   │   ├── graph.py         # 스트리밍 채팅 + RAG 검색
 │   │   │   └── prompts.py       # 시스템 프롬프트
-│   │   ├── agent_librarian/     # RAG 검색 에이전트
+│   │   ├── librarian/     # RAG 검색 에이전트
 │   │   │   ├── tools.py         # video2db, notion2db, search_contexts
 │   │   │   └── services/
 │   │   │       ├── rag.py       # Bi-Encoder + Cross-Encoder RAG
@@ -87,11 +87,13 @@ server/
 영상 URL을 받아 자막 추출, 요약, 키워드 추출을 수행합니다.
 
 **워크플로우**:
+
 ```
 [START] → extract_metadata → extract_transcript → generate_summary → [END]
 ```
 
 **State 구조**:
+
 ```python
 class VideoAnalystState(TypedDict):
     video_url: str
@@ -105,6 +107,7 @@ class VideoAnalystState(TypedDict):
 ```
 
 **자막 추출 전략**:
+
 1. `youtube-transcript-api`로 공식 자막 시도 (ko, en 우선)
 2. 실패 시 `yt-dlp`로 자동 자막 추출 (--write-auto-subs)
 3. 자막 없으면 `yt-dlp`로 오디오 다운로드 → Whisper.cpp로 STT
@@ -114,11 +117,13 @@ class VideoAnalystState(TypedDict):
 영상 컨텍스트와 노션 지식을 활용해 사용자 질문에 답변합니다.
 
 **특징**:
+
 - **RAG 검색**: `search_contexts()` 호출 → Bi-Encoder + Cross-Encoder 파이프라인
 - **컨텍스트 결합**: 영상 자막 청크 + 노션 문서 청크
 - **스트리밍 응답**: SSE 방식
 
 **시스템 프롬프트 구조**:
+
 ```python
 SYSTEM_PROMPT = """당신은 사용자의 Notion 지식과 현재 영상을 연결하는 AI 비서입니다.
 
@@ -145,12 +150,14 @@ SYSTEM_PROMPT = """당신은 사용자의 Notion 지식과 현재 영상을 연�
 2단계 검색을 통해 관련 컨텍스트를 찾습니다.
 
 **RAG 파이프라인**:
+
 ```
 [Query] → Bi-Encoder (15개 후보) → Cross-Encoder (Re-rank) → Top 5 결과
           (all-MiniLM-L6-v2)       (ms-marco-MiniLM-L-6-v2)
 ```
 
 **구현 코드** (`services/rag.py`):
+
 ```python
 class RAG:
     def retrieve(self, query: str, video_id: str = None, top_k: int = 5):
@@ -179,10 +186,12 @@ class RAG:
 ChromaDB PersistentClient 기반 벡터 저장소입니다.
 
 **컬렉션**:
+
 - `video_chunks`: 영상 자막 청크
 - `notion_chunks`: 노션 문서 청크
 
 **Metadata 설계**:
+
 ```python
 # 영상 청크
 {
@@ -207,10 +216,12 @@ ChromaDB PersistentClient 기반 벡터 저장소입니다.
 ### 4.2 청킹 전략
 
 **영상 자막**:
+
 - 타임스탬프 기준 + 의미 단위 분할
 - 약 30초~2분 단위 청크
 
 **노션 문서** (`split_markdown`):
+
 - 헤딩(H1, H2, H3) 기준 분할
 - min_len: 200자, max_len: 900자
 - 헤딩 없으면 단락 기준 분할
@@ -222,11 +233,12 @@ ChromaDB PersistentClient 기반 벡터 저장소입니다.
 
 ### 5.1 영상 분석
 
-| Method | Endpoint | 설명 |
-| --- | --- | --- |
+| Method | Endpoint                | 설명                           |
+| ------ | ----------------------- | ------------------------------ |
 | `POST` | `/api/v1/video/analyze` | 영상 분석 (요약, 키워드, 자막) |
 
 **Request/Response**:
+
 ```python
 # Request
 class VideoAnalysisRequest(BaseModel):
@@ -244,11 +256,12 @@ class VideoAnalysisResponse(BaseModel):
 
 ### 5.2 채팅
 
-| Method | Endpoint | 설명 |
-| --- | --- | --- |
+| Method | Endpoint       | 설명                          |
+| ------ | -------------- | ----------------------------- |
 | `POST` | `/api/v1/chat` | RAG 기반 채팅 (스트리밍 지원) |
 
 **Request/Response**:
+
 ```python
 class ChatRequest(BaseModel):
     message: str
@@ -263,31 +276,31 @@ class ChatRequest(BaseModel):
 
 ### 5.3 노션 연동
 
-| Method | Endpoint | 설명 |
-| --- | --- | --- |
-| `GET` | `/api/v1/notion/auth` | OAuth 인증 URL 반환 |
-| `GET` | `/api/v1/notion/callback` | OAuth 콜백 처리 |
-| `POST` | `/api/v1/notion/search` | 페이지 검색 (본문 포함) |
-| `POST` | `/api/v1/notion/search/metadata` | 페이지 검색 (메타데이터만, 빠름) |
-| `POST` | `/api/v1/notion/sync-pages` | 선택한 페이지 벡터 DB 동기화 |
-| `POST` | `/api/v1/notion/sync-all-pages` | 전체 페이지 벡터 DB 동기화 |
-| `GET` | `/api/v1/notion/sync-status/{task_id}` | 동기화 진행 상태 조회 |
-| `POST` | `/api/v1/notion/databases` | 데이터베이스 목록 조회 |
-| `POST` | `/api/v1/notion/databases/schema` | DB 스키마(속성) 조회 |
-| `POST` | `/api/v1/notion/pages` | 새 페이지 생성 (마크다운 → 블록) |
+| Method | Endpoint                               | 설명                             |
+| ------ | -------------------------------------- | -------------------------------- |
+| `GET`  | `/api/v1/notion/auth`                  | OAuth 인증 URL 반환              |
+| `GET`  | `/api/v1/notion/callback`              | OAuth 콜백 처리                  |
+| `POST` | `/api/v1/notion/search`                | 페이지 검색 (본문 포함)          |
+| `POST` | `/api/v1/notion/search/metadata`       | 페이지 검색 (메타데이터만, 빠름) |
+| `POST` | `/api/v1/notion/sync-pages`            | 선택한 페이지 벡터 DB 동기화     |
+| `POST` | `/api/v1/notion/sync-all-pages`        | 전체 페이지 벡터 DB 동기화       |
+| `GET`  | `/api/v1/notion/sync-status/{task_id}` | 동기화 진행 상태 조회            |
+| `POST` | `/api/v1/notion/databases`             | 데이터베이스 목록 조회           |
+| `POST` | `/api/v1/notion/databases/schema`      | DB 스키마(속성) 조회             |
+| `POST` | `/api/v1/notion/pages`                 | 새 페이지 생성 (마크다운 → 블록) |
 
 ### 5.4 벡터 스토어 관리
 
-| Method | Endpoint | 설명 |
-| --- | --- | --- |
-| `GET` | `/api/v1/vector-store/stats` | 청크 개수 통계 |
-| `GET` | `/api/v1/vector-store/notion-chunks` | 노션 청크 상세 조회 |
-| `POST` | `/api/v1/vector-store/reset` | 벡터 DB 초기화 |
+| Method | Endpoint                             | 설명                |
+| ------ | ------------------------------------ | ------------------- |
+| `GET`  | `/api/v1/vector-store/stats`         | 청크 개수 통계      |
+| `GET`  | `/api/v1/vector-store/notion-chunks` | 노션 청크 상세 조회 |
+| `POST` | `/api/v1/vector-store/reset`         | 벡터 DB 초기화      |
 
 ### 5.5 대화 요약
 
-| Method | Endpoint | 설명 |
-| --- | --- | --- |
+| Method | Endpoint                   | 설명               |
+| ------ | -------------------------- | ------------------ |
 | `POST` | `/api/v1/dialogue/summary` | 대화 히스토리 요약 |
 
 ---
@@ -295,6 +308,7 @@ class ChatRequest(BaseModel):
 ## 6. 환경 변수
 
 ### Server (.env)
+
 ```bash
 OPENAI_API_KEY=sk-...
 NOTION_CLIENT_ID=...
@@ -305,6 +319,7 @@ FRONTEND_URL=http://localhost:3000
 ```
 
 ### Client (.env)
+
 ```bash
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 ```
@@ -314,6 +329,7 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 ## 7. 실행 방법
 
 ### Server
+
 ```bash
 cd server
 uv sync               # 의존성 설치
@@ -321,6 +337,7 @@ uv run uvicorn app.main:app --reload  # http://127.0.0.1:8000
 ```
 
 ### Client
+
 ```bash
 cd client
 pnpm install          # 의존성 설치

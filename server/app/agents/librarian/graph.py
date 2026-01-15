@@ -12,7 +12,7 @@ from typing import Literal, TypedDict, Any
 
 from langgraph.graph import END, StateGraph
 
-from app.agents.agent_librarian.tools import (
+from app.agents.librarian.tools import (
     video2db,
     notion2db,
     recommend_docs,

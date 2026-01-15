@@ -34,38 +34,19 @@ MindBridge는 YouTube 영상의 내용을 분석하고, 사용자의 Notion 지�
 └─────────────────────────────────────────────────────────────┘
 ```
 
-## 🏗️ Structure
+## 🏗️ Repository Structure
 
 ```
 .
 ├── client/                 # Next.js 프론트엔드
-│   ├── src/
-│   │   ├── app/           # App Router 페이지
-│   │   ├── components/    # React 컴포넌트
-│   │   │   ├── chat/      # 챗봇 UI
-│   │   │   ├── notion/    # Notion 연동 UI
-│   │   │   └── video/     # 영상 분석 UI
-│   │   ├── hooks/         # Custom React Hooks
-│   │   ├── stores/        # Zustand 상태 관리
-│   │   └── lib/           # API 클라이언트
+│   ├── ...
 │   └── README.md
-│
 ├── server/                # FastAPI 백엔드
-│   ├── app/
-│   │   ├── agents/        # LangGraph AI 에이전트
-│   │   │   ├── video_analyst/    # 영상 분석
-│   │   │   └── chatbot/          # 대화형 AI
-│   │   ├── api/
-│   │   │   ├── routes/    # API 엔드포인트
-│   │   │   └── schemas/   # Pydantic 스키마
-│   │   ├── services/      # 비즈니스 로직
-│   │   │   ├── youtube.py # YouTube 자막 추출
-│   │   │   └── notion.py  # Notion API 통합
-│   │   └── core/          # 설정 관리
+│   ├──  ...
 │   └── README.md
-│
 ├── doc/                   # 프로젝트 문서
-└── TEST_RESULTS.md       # 테스트 결과 보고서
+├── README.md
+└── CLAUDE.md              # Claude Code 지침 문서
 ```
 
 ## 🚀 Getting Started
@@ -125,6 +106,7 @@ uv run uvicorn app.main:app --reload
 ➜ API Docs: http://127.0.0.1:8000/docs
 
 자세한 설정은 각 디렉토리의 README를 참고하세요:
+
 - [client/README.md](./client/README.md)
 - [server/README.md](./server/README.md)
 
@@ -133,11 +115,13 @@ uv run uvicorn app.main:app --reload
 ### 1. YouTube 영상 분석
 
 **자막 기반 분석:**
+
 - 자동 자막 추출 (한국어/영어 우선)
 - 섹션별 요약 생성
 - 핵심 키워드 Top 3 추출
 
 **API 엔드포인트:**
+
 ```http
 POST /api/v1/video/analyze
 Content-Type: application/json
@@ -150,11 +134,13 @@ Content-Type: application/json
 ### 2. Notion 통합
 
 **페이지 선택 플로우:**
+
 1. OAuth 연결 (온보딩)
 2. 페이지 선택 (전체 불러오기 / 검색)
 3. Content 가져오기 (선택 완료 시)
 
 **블록 단위 메타데이터 추적:**
+
 ```json
 {
   "block_id": "abc123",
@@ -167,6 +153,7 @@ Content-Type: application/json
 ```
 
 **API 엔드포인트:**
+
 ```http
 # 경량 메타데이터만 (빠름)
 POST /api/v1/notion/search/metadata
@@ -182,22 +169,26 @@ POST /api/v1/notion/pages/content
 ### 3. AI 챗봇 (출처 표시)
 
 **컨텍스트 기반 대화:**
+
 - 영상 자막 + 요약 참조
 - Notion 문서 참조 (섹션별 구조화)
 - **출처 URL 자동 표시**
 
 **프롬프트 예시:**
+
 ```markdown
 ## 관련 Notion 문서
 
 ### [React 학습 노트](https://notion.so/react)
 
 #### Hooks 개념
+
 - useState는 상태 관리를 위한 Hook입니다.
   (출처: https://notion.so/react#block1)
 ```
 
 **API 엔드포인트:**
+
 ```http
 POST /api/v1/chat
 Content-Type: application/json
@@ -210,21 +201,8 @@ Content-Type: application/json
 }
 ```
 
-## 🔧 기술 스택
-
-### Frontend
-- **Framework**: Next.js 16 (App Router)
-- **UI**: React 19, TailwindCSS 4
-- **State**: Zustand (persist), TanStack Query 5
-- **Build**: React Compiler (babel-plugin-react-compiler)
-
-### Backend
-- **Framework**: FastAPI
-- **AI**: LangGraph 1.0.5, LangChain, OpenAI GPT-4o-mini
-- **Integrations**: YouTube Transcript API, Notion API
-- **Package**: uv (Python 3.12)
-
 ### Infrastructure
+
 - **Monorepo**: Client + Server
 - **CORS**: Configured for local development
 
@@ -235,7 +213,9 @@ Content-Type: application/json
 **문제:** 전체 페이지를 불러올 때 모든 content를 재귀적으로 가져와 느림
 
 **해결:**
+
 1. **경량 메타데이터 API** (`/search/metadata`)
+
    - ID, 제목, URL만 가져오기
    - 10배 이상 빠름
 
@@ -246,6 +226,7 @@ Content-Type: application/json
 ### 토큰 제한 관리
 
 **챗봇 프롬프트 최적화:**
+
 - 섹션당 최대 3개 블록
 - 최대 5개 섹션
 - 블록당 200자 제한
@@ -265,6 +246,7 @@ uv run python test_api_integration.py
 ```
 
 **테스트 커버리지:**
+
 - ✅ ContentBlock 데이터 구조
 - ✅ Notion 블록 메타데이터 수집
 - ✅ 섹션 추적 로직
@@ -290,25 +272,14 @@ uv run python test_api_integration.py
 ## 🤝 Contributing
 
 ### 브랜치 전략
-- `main`: 프로덕션 브랜치
-- `feature/*`: 기능 개발 브랜치
 
-### 현재 진행 중
-- `feature/agent-video-summarizing`: Notion 통합 + 블록 메타데이터
-
-### 커밋 컨벤션
-```
-feat: 새 기능 추가
-fix: 버그 수정
-docs: 문서 수정
-refactor: 코드 리팩토링
-test: 테스트 추가
-```
-
-## 📝 License
-
-This project is licensed under the MIT License.
+- `main`: 프로덕션
+- `dev`: 개발
+- `baseline`: 초기 프로젝트 세팅
+- `feature/agent-{에이전트명}`: 에이전트 개발
+- `feature/func-{기능명}`: 기능 개발
+- `feature/uiux`: client 화면 개발
 
 ## 👥 Team
 
-AI Camp 4th - Team Insightube
+AI Camp 4th - Team MindBridge

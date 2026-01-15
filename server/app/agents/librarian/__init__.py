@@ -8,7 +8,7 @@ Agent Librarian - 벡터 DB 기반 RAG 서비스
 4. 영상 + 노션 내용을 기반으로 RAG 채팅
 
 사용 예시:
-    from app.agents.agent_librarian.tools import (
+    from app.agents.librarian.tools import (
         store_video_analysis,
         store_notion_documents,
         recommend_related_docs,

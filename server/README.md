@@ -2,30 +2,41 @@
 
 ## Tech Stack
 
-- FastAPI
-- LangChain/LangGraph
-- uv
+- **Framework**: FastAPI
+- **Package**: uv (Python 3.12)
+- **AI**: LangGraph, LangChain, OpenAI GPT-4o-mini
+- **VectorDB**: ChromaDB
+- **Integrations**: Notion API
+- **Libraries**: Pydantic, yt-dlp, Whisper
 
 ## Repository Structure
 
 ```text
 server/
-  ├─ .python-version
-  ├─ .venv/
-  ├─ .gitignore
-  ├─ README.md
-  ├─ ai_agent_backend.egg-info/
-  ├─ app/
-  │  ├─ agents/                  # LangGraph/LLM 구성, 프롬프트 등
-  │  ├─ api/                     # 엔드포인트 레이어(요청/응답만) - api/v1/routes
-  │  ├─ core/                    # 설정/로깅/환경 로드
-  │  ├─ deps/                    # 의존성 주입(인증, 클라이언트 등)
-  │  ├─ services/                # 비즈니스 로직/오케스트레이션
-  │  ├─ schemas/                 # Pydantic 모델
-  │  └─ utils/                   # 공용 유틸
-  ├─ main.py                     # FastAPI 앱 생성, 라우터 등록
-  ├─ pyproject.toml
-  └─ uv.lock
+├── .venv/                      # 가상환경
+├── app/
+│   ├── agents/                 # LangGraph AI Agent
+│   │   ├── video_analyst/      # 영상 분석 Agent
+│   │   │   ├── graph.py
+│   │   │   ├── tools.py
+│   │   │   └── prompts.py
+│   │   ├── chatbot/            # 대화 Agent
+│   │   │   └── ...
+│   │   ├── dialogue_summary/   # 대화 요약 Agent
+│   │   │   └── ...
+│   │   └── librarian/          # 문서 탐색 Agent
+│   │       └── ...
+│   ├── api/
+│   │   ├── routes/             # API 엔드포인트
+│   │   └── schemas/            # API Pydantic 스키마
+│   ├── services/               # 비즈니스 로직
+│   └── core/                   # 설정 관리
+├── main.py                     # FastAPI 앱 생성, 라우터 등록
+├── .gitignore
+├── .python-version
+├── pyproject.toml
+├── uv.lock
+└── README.md
 ```
 
 ## Quickstart

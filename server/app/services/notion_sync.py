@@ -8,7 +8,7 @@ from typing import List
 
 from app.services.sync_status import SyncStatusStore
 from app.services.notion import fetch_page_content_by_id, fetch_pages_metadata_only
-from app.agents.agent_librarian.tools import notion2db
+from app.agents.librarian.tools import notion2db
 
 
 logger = logging.getLogger(__name__)

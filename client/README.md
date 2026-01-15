@@ -2,30 +2,29 @@
 
 ## Tech Stack
 
-- Next.js (App Router)
-- React
-- TanStack Query
-- TailwindCSS
-- pnpm
+- **Libraries**: React 19
+- **Framework**: Next.js 16 (App Router)
+- **Package**: pnpm
+- **UI**: TailwindCSS 4
+- **State**: Zustand (persist), TanStack Query 5
+- **Build**: React Compiler (babel-plugin-react-compiler)
 
 ## Repository Structure
 
 ```text
 client/
-  ├─ .gitignore
-  ├─ README.md
-  ├─ next.config.js
-  ├─ package.json
-  ├─ postcss.config.js
-  ├─ tailwind.config.js
-  └─ src/
-     ├─ app/                     # App Router 구성
-     │  ├─ globals.css           # 전역 스타일
-     │  ├─ layout.js             # 루트 레이아웃
-     │  └─ page.js               # 홈 페이지 UI
-     ├─ components/              # UI 컴포넌트
-     ├─ hooks/                   # 커스텀 훅
-     └─ lib/                     # API/유틸리티
+├── src/
+│   ├── app/           # App Router 페이지
+│   ├── components/    # React 컴포넌트
+│   ├── hooks/         # Custom React Hooks
+│   ├── stores/        # Zustand 상태 관리
+│   └── lib/           # API/유틸리티
+├── .gitignore
+├── next.config.js
+├── package.json
+├── postcss.config.js
+├── tailwind.config.js
+└── README.md
 ```
 
 ## Quickstart
