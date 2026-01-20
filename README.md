@@ -13,6 +13,13 @@ MindBridge는 YouTube 영상의 내용을 분석하고, 사용자의 Notion 지�
 - **AI 챗봇**: RAG 기반 질문 응답 (SSE 스트리밍, 출처 표시)
 - **스마트 검색**: 영상 + Notion 문서 통합 검색
 
+### README
+
+client/server 상세 설명은 각 디렉토리의 README를 참고하세요:
+
+- [client/README.md](./client/README.md)
+- [server/README.md](./server/README.md)
+
 ## Tech Stack
 
 | Layer    | Technology                                        |
@@ -102,11 +109,6 @@ uv sync && uv run uvicorn app.main:app --reload
 # → http://127.0.0.1:8000
 # → API Docs: http://127.0.0.1:8000/docs
 ```
-
-상세 설정은 각 디렉토리의 README를 참고하세요:
-
-- [client/README.md](./client/README.md)
-- [server/README.md](./server/README.md)
 
 ### VS Code Workspace
 
