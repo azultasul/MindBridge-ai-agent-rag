@@ -114,6 +114,12 @@ NOTION_REDIRECT_URI=http://localhost:3000/notion/callback
 CORS_ORIGINS=http://localhost:3000
 ```
 
+### Install
+
+```bash
+uv sync
+```
+
 ## Run
 
 ### API Server (FastAPI)
