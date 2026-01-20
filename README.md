@@ -27,7 +27,7 @@ client/server 상세 설명은 각 디렉토리의 README를 참고하세요:
     <td width="50%">
       <img src="./doc/images/1.jpg" width="100%" />
     </td>
-    <td width="50%">
+    <td width="50%" style="font-size: 13.5px;">
       <b>노션 워크스페이스 연동</b><br/><br/>
       개인이 선택한 노션 워크스페이스 연동
     </td>
@@ -36,7 +36,7 @@ client/server 상세 설명은 각 디렉토리의 README를 참고하세요:
     <td width="50%">
       <img src="./doc/images/2.jpg" width="100%" />
     </td>
-    <td width="50%">
+    <td width="50%" style="font-size: 13.5px;">
       <b>메인 화면</b><br/><br/>
       1. 유튜브 영상 URL 입력창<br/>
       2. 노션 동기화 진행 확인
@@ -46,7 +46,7 @@ client/server 상세 설명은 각 디렉토리의 README를 참고하세요:
     <td width="50%">
       <img src="./doc/images/3.jpg" width="100%" />
     </td>
-    <td width="50%">
+    <td width="50%" style="font-size: 13.5px;">
       <b>영상 분석 화면</b><br/><br/>
       1. 사용자가 URL을 입력한 유튜브 영상 재생<br/>
       2. 영상 요약 문서 제공<br/>
@@ -65,7 +65,7 @@ client/server 상세 설명은 각 디렉토리의 README를 참고하세요:
     <td width="50%">
       <img src="./doc/images/4.jpg" width="100%" />
     </td>
-    <td width="50%">
+    <td width="50%" style="font-size: 13.5px;">
       <b>키워드 검색</b><br/><br/>
       1. 영상의 핵심 키워드 클릭 시 사용자에게 영상 또는 노션 중 선택할 수 있도록 선택지 제공<br/>
       &nbsp;&nbsp;&nbsp;1-a. 영상을 선택한 경우 내용 설명과 함께 타임스탬프 제공<br/>
@@ -76,7 +76,7 @@ client/server 상세 설명은 각 디렉토리의 README를 참고하세요:
     <td width="50%">
       <img src="./doc/images/5.jpg" width="100%" />
     </td>
-    <td width="50%">
+    <td width="50%" style="font-size: 13.5px;">
       <b>노션 저장</b><br/><br/>
       노션 데이터베이스에 문서 저장 시 <br/>사용자가 지정한 스키마에 맞춰 데이터를 추가 입력하여 저장
     </td>
@@ -198,4 +198,4 @@ AI Camp 4th - Team MindBridge
 
 | 역할             | 담당                                                                                                                                               |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 기획/디자인/개발 | 김주형([@runefor](https://github.com/runefor)), 유다솔([@azultasul](https://github.com/azultasul)), 홍서연([@seoyeon](https://github.com/seoyeon)) |
+| 기획/디자인/개발 | 김주형([@runefor](https://github.com/runefor)), 유다솔([@azultasul](https://github.com/azultasul)), 홍서연([@syeonnnnn](https://github.com/syeonnnnn)) |
