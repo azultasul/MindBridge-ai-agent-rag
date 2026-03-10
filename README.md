@@ -83,6 +83,32 @@ client/server 상세 설명은 각 디렉토리의 README를 참고하세요:
   </tr>
 </table>
 
+## 기술적 구현 포인트
+
+### 1. YouTube 자막 수집 안정화
+
+- `yt-dlp`로 수동/자동 자막 다운로드를 우선 시도합니다.
+- 자막을 가져오지 못하면 로컬 Whisper(`pywhispercpp`) 기반 STT로 폴백합니다.
+- 자막 유무에 따라 분석 성공률이 크게 흔들리지 않도록 설계했습니다.
+
+### 2. LangGraph 기반 5단계 영상 분석 파이프라인
+
+- `URL 검증 → 메타데이터 조회 → 자막 추출 → 통합 분석 → 벡터 저장` 흐름으로 구성했습니다.
+- 각 단계를 분리해 에러 지점을 추적하기 쉽게 만들었고, 프론트에서도 동일한 단계로 진행 상태를 표시합니다.
+- 요약, 키워드, 핵심 개념, 핵심 순간은 한 번의 분석 단계에서 통합 생성합니다.
+
+### 3. 영상 + Notion 통합 RAG
+
+- 영상 자막과 Notion 문서를 각각 벡터화해 ChromaDB에 저장합니다.
+- 사용자 질문 시 영상 구간과 Notion 문서를 함께 검색해 답변 컨텍스트를 구성합니다.
+- 단순 영상 요약이 아니라, 개인 지식베이스와 연결된 질의응답 경험을 목표로 했습니다.
+
+### 4. Notion OAuth 및 백그라운드 동기화
+
+- Notion OAuth 완료 후 페이지 동기화를 백그라운드 작업으로 분리했습니다.
+- 동기화 진행률을 추적해 UI에서 현재 상태를 확인할 수 있도록 구성했습니다.
+- Notion 페이지는 블록 구조를 유지한 채 청킹해 출처 추적이 가능한 검색 결과를 만들도록 설계했습니다.
+
 ## Tech Stack
 
 | Layer    | Technology                                        |
@@ -90,7 +116,7 @@ client/server 상세 설명은 각 디렉토리의 README를 참고하세요:
 | Client   | Next.js 16, React 19, TailwindCSS 4, Zustand      |
 | Server   | FastAPI, LangGraph, LangChain, OpenAI GPT-4o-mini |
 | Database | ChromaDB (Vector Store)                           |
-| External | YouTube Transcript API, Notion API                |
+| External | yt-dlp, Whisper.cpp, Notion API                   |
 
 ## Architecture
 
@@ -120,6 +146,43 @@ flowchart LR
     D --> G
 ```
 
+## System Flow
+
+1. 사용자가 Notion을 연결하면 OAuth 완료 후 문서 동기화가 백그라운드에서 시작됩니다.
+2. 동기화된 Notion 페이지는 블록 구조를 유지한 채 청크 단위로 분할되어 벡터 DB에 저장됩니다.
+3. 사용자가 YouTube URL을 입력하면 영상 메타데이터와 자막을 수집합니다.
+4. 수집한 자막을 기반으로 요약, 키워드, 핵심 개념을 생성하고 자막 청크를 벡터 DB에 저장합니다.
+5. 채팅 시에는 영상 자막과 Notion 문서를 함께 검색해 답변 컨텍스트를 구성합니다.
+
+## 주요 설계 결정
+
+### 1. 분석 결과를 한 번에 생성하도록 통합
+
+- 요약, 키워드, 개념, 핵심 구간을 여러 번 호출하지 않고 한 번의 분석 단계에서 생성하도록 구성했습니다.
+- 호출 수를 줄여 응답 시간과 비용을 함께 관리하려는 의도가 있었습니다.
+
+### 2. 벡터 저장소를 영상 / Notion으로 분리
+
+- 영상 자막과 Notion 문서는 데이터 성격이 달라 컬렉션을 분리했습니다.
+- 저장 구조를 분리해 검색 전략과 후처리를 다르게 가져갈 수 있게 했습니다.
+
+### 3. Notion 문서는 구조를 살려 청킹
+
+- Notion 페이지는 단순 평문이 아니라 heading, block metadata를 활용해 문맥이 유지되도록 분할했습니다.
+- 이후 검색 결과에서 더 읽기 쉬운 문맥과 출처 링크를 제공할 수 있도록 설계했습니다.
+
+### 4. 긴 작업은 백그라운드로 분리
+
+- Notion 전체 동기화나 영상 분석처럼 시간이 오래 걸리는 작업은 즉시 완료를 가정하지 않았습니다.
+- 사용자에게 진행 상태를 보여줄 수 있도록 백그라운드 작업과 상태 추적 구조를 분리했습니다.
+
+## 한계 및 개선 방향
+
+- 현재 검색은 임베딩 기반 검색 중심이며, 후처리 리랭킹은 더 고도화할 여지가 있습니다.
+- 장시간 작업에 대한 자동화 테스트와 CI는 아직 충분히 갖춰지지 않았습니다.
+- 대규모 Notion 워크스페이스에 대해서는 동기화 성능 최적화가 추가로 필요합니다.
+- 인증 토큰 저장 방식과 운영 환경 보안 구성은 프로토타입 이후 별도 보강이 필요합니다.
+
 ## Repository Structure
 
 ```text
@@ -146,16 +209,19 @@ flowchart LR
 루트에 `.env` 파일을 생성하거나, 각 디렉토리에 개별 설정하세요.
 
 ```env
-# Required
+# Server
 OPENAI_API_KEY=sk-...
-
-# Notion OAuth
 NOTION_CLIENT_ID=...
 NOTION_CLIENT_SECRET=...
-NOTION_REDIRECT_URI=http://localhost:3000/notion/callback
-
-# CORS
+NOTION_REDIRECT_URI=http://localhost:8000/api/v1/notion/callback
+FRONTEND_URL=http://localhost:3000
 CORS_ORIGINS=http://localhost:3000
+
+# Optional
+YOUTUBE_COOKIES_PATH=
+
+# Client
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 ```
 
 ### Quick Start
@@ -196,6 +262,10 @@ AI Camp 4th - Team MindBridge
 
 **작업 기간**: 2025.01.08 ~ 2025.01.14 (1주)
 
-| 역할             | 담당                                                                                                                                               |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 기획/디자인/개발 | 김주형([@runefor](https://github.com/runefor)), 유다솔([@azultasul](https://github.com/azultasul)), 홍서연([@syeonnnnn](https://github.com/syeonnnnn)) |
+모든 팀원이 기획, 디자인, 개발 전 과정에 함께 참여했습니다.
+
+| 이름 | 중점 기여 영역 |
+| ---- | -------------- |
+| 김주형([@runefor](https://github.com/runefor)) | 영상 분석 AI 파이프라인 구축 |
+| 유다솔([@azultasul](https://github.com/azultasul)) | 프론트 사용자 흐름 구현, 챗봇 응답 및 대화 요약 |
+| 홍서연([@syeonnnnn](https://github.com/syeonnnnn)) | 벡터 DB 기반 통합 RAG 검색 |
